@@ -16,6 +16,12 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 
 驗證（2026-12-09）：Release 建置成功。在獨立目錄以不同回環連接埠實際啟動 API，依序驗證缺少 local 檔、local 覆寫 Development、命令列覆寫 local、環境變數覆寫全部四種情境；各自在預期位址取得 `GET /weatherforecast` HTTP 200。測試只驗證設定載入與服務啟動，未連線 PostgreSQL。
 
+## 2026-12-09 第一階段實作
+
+- **交付。** [第一階段操作](stage-one.md)記錄 PostgreSQL 初始遷移、部署與日常帳號分工、裝置及任務驗證方式與 HTTP 契約。API 支援登記、版本化的任務更新、定向筆記和收件人回覆。
+- **驗證。** `dotnet build Cyh.AgentRelay.slnx -c Release --nologo` 通過。啟動隔離的 PostgreSQL 17.12，使用專用低權限帳號及三組裝置 token 執行 `scripts/verify-stage1.py`。Host、VM1、VM2 驗收案例通過，包含同一台 VM 上的非收件任務、同一操作的並行重送與狀態衝突。未讀取或使用 `appsettings.local.json` 的連線，也未對該資料庫執行遷移。
+- **下一步。** 部署人員可依操作說明在目標資料庫套用初始遷移。完成部署後，以實際 Host 與 VM 的 checkout 和裝置 token 重跑一個定向分享流程，再接 Codex 派送與即時回報。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。

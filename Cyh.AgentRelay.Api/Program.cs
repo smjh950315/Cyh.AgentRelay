@@ -1,3 +1,6 @@
+using Cyh.AgentRelay.Api.Relay;
+using Npgsql;
+
 namespace Cyh.AgentRelay.Api
 {
     public class Program
@@ -15,6 +18,11 @@ namespace Cyh.AgentRelay.Api
 
             // Add services to the container.
             builder.Services.AddAuthorization();
+            builder.Services.AddSingleton(new RelayIdentity(builder.Configuration));
+            builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
+                builder.Configuration.GetConnectionString("AgentRelay") ??
+                    throw new InvalidOperationException("ConnectionStrings:AgentRelay is required.")));
+            builder.Services.AddSingleton<RelayStore>();
 
 
             var app = builder.Build();
@@ -43,6 +51,7 @@ namespace Cyh.AgentRelay.Api
                 return forecast;
             });
 
+            app.MapRelay();
             app.Run();
         }
     }

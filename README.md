@@ -5,6 +5,7 @@ Cyh.AgentRelay 讓 Host 和多台開發 VM 找到彼此正在進行的任務、�
 | 目的 | 入口 |
 | --- | --- |
 | 了解需求、預計架構與驗收情境 | [產品規格](docs/requirements.md) |
+| 安裝第一階段資料庫、設定裝置憑證與呼叫 API | [第一階段操作](docs/stage-one.md) |
 | 接續此儲存庫的開發、了解已驗證範圍 | [交接紀錄](docs/handoff.md) |
 | 使用 Codex 開始或移交一次工作 | [AGENTS.md](AGENTS.md) |
 
@@ -17,4 +18,4 @@ dotnet build Cyh.AgentRelay.slnx
 dotnet run --project Cyh.AgentRelay.Api --launch-profile http
 ```
 
-範本的開發端點是 `GET http://localhost:5199/weatherforecast`。專案目標為 `net10.0`；執行需要相容的 ASP.NET Core runtime。Relay API 的實作進度見交接紀錄。
+範本的開發端點是 `GET http://localhost:5199/weatherforecast`。專案目標為 `net10.0`；執行需要相容的 ASP.NET Core runtime。Relay API 的資料庫設定、端點與測試見[第一階段操作](docs/stage-one.md)。
