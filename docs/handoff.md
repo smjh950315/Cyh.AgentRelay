@@ -41,6 +41,14 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **目前證據。** 已在 `codex_dev` 透過 Host Remote Control 驗證既有 VM1 對話可接收派送。VM1 本機 App Server 能否以相同 Windows 使用者讀取該對話，以及從 VM1 可到達的測試 API URL，仍待接手時核對。
 - **下一步。** 由 WIN11-VM1 Codex 先依[實作指南第一節](worker-implementation-guide.md#1-核對-checkout-與-codex)唯讀驗證本機 `thread/read`，記錄找到的 thread 與狀態，再實作前景 Worker。
 
+## 2026-12-09 VM1 前景 Worker
+
+- **交付位置。** 共享儲存庫的 Git ref `refs/heads/codex/vm1-worker`，從 `f36c6ca` 分出。實作與操作方法見 [Worker 指南](worker-implementation-guide.md#前景執行方式)。Host 可從同一共享儲存庫讀取此 ref。原始 `main` checkout 有既存未追蹤檔，本次實作使用 VM1 獨立 worktree。
+- **實作。** 收件佇列依建立時間與 ID 排序。前景 Worker 支援單次或持續輪詢、任務與 thread 綁定核對、冪等回報、送出前寫入本機意圖，以及重啟後依標記和 turn ID 對帳。模擬驗收入口為 `scripts/verify-worker.py`。
+- **已核對。** MyCodexVM1 的 `mycodexvm1\administrator` 使用預設 `%USERPROFILE%/.codex`，Codex CLI `0.174.0-alpha.17` 已登入。獨立 stdio App Server 唯讀查到「Test host message reception」的唯一相符對話，`thread/read` 回傳 `01a25b49-54d5-7ba3-b542-f2f951808ac1`、`notLoaded`。預設 proxy 在 initialize 取得回應前關閉，桌面擁有者端的即時狀態仍待確認。SDK 11.0.100 的 `dotnet build Cyh.AgentRelay.slnx -c Release --nologo` 通過，0 警告、0 錯誤。
+- **驗收狀態。** 使用者要求等環境準備好再測。這次未啟動測試資料庫、執行模擬驗收或向實機對話送出 turn。VM1 可到達的測試 API、任務憑證來源與可觀察該對話 idle 的本機 App Server 連線仍待操作端準備。
+- **下一步。** 收到使用者的就緒通知後，先依[模擬驗收入口](worker-implementation-guide.md#模擬驗收入口)跑一次 `scripts/verify-worker.py`；成功條件為腳本列出 PASS 且結束碼為 0。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。

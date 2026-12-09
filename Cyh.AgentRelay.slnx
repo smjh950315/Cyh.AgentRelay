@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="Cyh.AgentRelay.Api/Cyh.AgentRelay.Api.csproj" />
+  <Project Path="Cyh.AgentRelay.Worker/Cyh.AgentRelay.Worker.csproj" />
 </Solution>
