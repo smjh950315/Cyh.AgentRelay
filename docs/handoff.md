@@ -35,6 +35,12 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **實機驗證。** 在 `codex_dev` 建立派送 `47a67573-f7e9-4120-87ab-0a4a1067f78a`。Host 透過 Codex Remote Control 將測試訊息送到 WIN11-VM1 的既有對話「Test host message reception」，核對回覆碼 `AGENTRELAY-VM1-E7F09A2E`。來源與收件任務皆讀回 `completed`，並確認 `prompt_submitted`、`turn_stopped` 對應同一回合。該回合未執行命令或變更檔案。
 - **接手。** 本次實機由 Host 根據觀測到的回合回報活動。下一個驗收是讓 VM1 本機的 App Server worker 接手一筆唯讀測試派送，並由 VM1 的 Codex hooks 自動回報同一回合的活動。
 
+## 2026-12-09 VM1 Worker 實作交接
+
+- **交付。** [Worker 規格](worker-spec.md)與[實作指南](worker-implementation-guide.md)已寫入共享儲存庫。方案基準為 `0db6e50`。這次交付包含規格、實作順序和驗收案例，Worker 程式由 VM1 接手實作。
+- **目前證據。** 已在 `codex_dev` 透過 Host Remote Control 驗證既有 VM1 對話可接收派送。VM1 本機 App Server 能否以相同 Windows 使用者讀取該對話，以及從 VM1 可到達的測試 API URL，仍待接手時核對。
+- **下一步。** 由 WIN11-VM1 Codex 先依[實作指南第一節](worker-implementation-guide.md#1-核對-checkout-與-codex)唯讀驗證本機 `thread/read`，記錄找到的 thread 與狀態，再實作前景 Worker。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。

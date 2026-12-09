@@ -7,6 +7,7 @@ Cyh.AgentRelay 讓 Host 和多台開發 VM 找到彼此正在進行的任務、�
 | 了解需求、預計架構與驗收情境 | [產品規格](docs/requirements.md) |
 | 安裝第一階段資料庫、設定裝置憑證與呼叫 API | [第一階段操作](docs/stage-one.md) |
 | 設定 Codex 活動回報與既有對話派送 | [第二階段操作](docs/stage-two.md) |
+| 交由 VM1 實作常駐 Worker | [Worker 規格](docs/worker-spec.md) · [實作指南](docs/worker-implementation-guide.md) |
 | 接續此儲存庫的開發、了解已驗證範圍 | [交接紀錄](docs/handoff.md) |
 | 使用 Codex 開始或移交一次工作 | [AGENTS.md](AGENTS.md) |
 
