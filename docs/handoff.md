@@ -22,6 +22,12 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **驗證。** `dotnet build Cyh.AgentRelay.slnx -c Release --nologo` 通過。啟動隔離的 PostgreSQL 17.12，使用專用低權限帳號及三組裝置 token 執行 `scripts/verify-stage1.py`。Host、VM1、VM2 驗收案例通過，包含同一台 VM 上的非收件任務、同一操作的並行重送與狀態衝突。未讀取或使用 `appsettings.local.json` 的連線，也未對該資料庫執行遷移。
 - **下一步。** 部署人員可依操作說明在目標資料庫套用初始遷移。完成部署後，以實際 Host 與 VM 的 checkout 和裝置 token 重跑一個定向分享流程，再接 Codex 派送與即時回報。
 
+## 2026-12-09 codex_dev 驗證
+
+- **權限。** 用唯讀查詢確認 `AgentRelayDev` 登入 `codex_dev`，且登入角色及其可使用的角色在其他資料庫均無 `CONNECT`、`CREATE` 或所有權，也無高權限叢集角色。查核在 `codex_dev` 完成。
+- **結果。** `database/001_initial.sql` 已套用到 `codex_dev`。Release 建置通過，0 警告、0 錯誤。`scripts/verify-stage1.py` 透過臨時 loopback API 通過登記、路徑別名、任務隔離、定向筆記、回覆、重送及狀態轉換驗證。
+- **接手。** 測試資料保留在 `codex_dev`，含 `host`、`vm1`、`vm2` 固定裝置識別。下次執行整套驗證時，使用一個新建且套用遷移的測試資料庫，以免固定識別與既有資料衝突。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
