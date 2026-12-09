@@ -6,6 +6,13 @@ namespace Cyh.AgentRelay.Api
         {
             var builder = WebApplication.CreateBuilder(args);
 
+            builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: true);
+            if (args.Length > 0)
+            {
+                builder.Configuration.AddCommandLine(args);
+            }
+            builder.Configuration.AddEnvironmentVariables();
+
             // Add services to the container.
             builder.Services.AddAuthorization();
 

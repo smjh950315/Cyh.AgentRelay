@@ -12,7 +12,9 @@
 
 三個 appsettings 檔案採用 Npgsql 格式的 `ConnectionStrings:AgentRelay`，內含範例值。基本與 Development 範例可從 Git 取得；小寫 `appsettings.local.json` 由各工作目錄自行管理，排除於 Git、建置及發佈輸出。若工作目錄位於 SMB，共享目錄的讀取權限仍適用。
 
-目前範本尚未連接資料庫；預設 Development 設定會載入 `appsettings.Development.json`。若要在個別機器提供實值，可設定 `ConnectionStrings__AgentRelay` 環境變數。另行使用小寫 local 檔作為覆寫來源時，須明確配置載入方式與優先順序。
+API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就應用程式設定而言，環境變數優先於命令列，其次為 local 檔，再來是框架預設來源。可用 `ConnectionStrings__AgentRelay` 覆寫連線設定；部署若需要 local 檔，請在內容根目錄另行提供。
+
+驗證（2026-12-09）：Release 建置成功。在獨立目錄以不同回環連接埠實際啟動 API，依序驗證缺少 local 檔、local 覆寫 Development、命令列覆寫 local、環境變數覆寫全部四種情境；各自在預期位址取得 `GET /weatherforecast` HTTP 200。測試只驗證設定載入與服務啟動，未連線 PostgreSQL。
 
 ## 每次任務交接填寫
 
