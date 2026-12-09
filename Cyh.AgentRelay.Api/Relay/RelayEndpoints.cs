@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace Cyh.AgentRelay.Api.Relay;
 
-internal static class RelayEndpoints
+internal static partial class RelayEndpoints
 {
     public static void MapRelay(this WebApplication app)
     {
@@ -54,6 +54,7 @@ internal static class RelayEndpoints
         task.MapGet("/notes", ListNotes);
         task.MapPut("/notes/{noteId:guid}", ShareNote);
         task.MapPut("/notes/{noteId:guid}/replies/{replyId:guid}", ReplyToNote);
+        MapCodex(task);
     }
 
     private static async Task<IResult> ReadDevice(HttpContext context, RelayStore store, CancellationToken ct)

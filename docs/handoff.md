@@ -28,6 +28,13 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **結果。** `database/001_initial.sql` 已套用到 `codex_dev`。Release 建置通過，0 警告、0 錯誤。`scripts/verify-stage1.py` 透過臨時 loopback API 通過登記、路徑別名、任務隔離、定向筆記、回覆、重送及狀態轉換驗證。
 - **接手。** 測試資料保留在 `codex_dev`，含 `host`、`vm1`、`vm2` 固定裝置識別。下次執行整套驗證時，使用一個新建且套用遷移的測試資料庫，以免固定識別與既有資料衝突。
 
+## 2026-12-09 第二階段活動回報與派送
+
+- **交付。** [第二階段操作](stage-two.md)記錄 Codex hook 設定、活動與派送端點、`002_codex_activity_and_dispatch.sql` 遷移，以及接收機器的單次派送指令。
+- **驗證。** 再次驗證 dev 帳號僅能連接 `codex_dev` 後套用 002。Release 建置為 0 警告、0 錯誤。透過 loopback API、`codex_dev` 與模擬 Codex App Server 完成活動欄位、任務隔離、既有 thread 派送、並行認領及忙碌拒絕測試。資料庫保留使用獨立裝置 ID 的測試資料。
+- **實機驗證。** 在 `codex_dev` 建立派送 `47a67573-f7e9-4120-87ab-0a4a1067f78a`。Host 透過 Codex Remote Control 將測試訊息送到 WIN11-VM1 的既有對話「Test host message reception」，核對回覆碼 `AGENTRELAY-VM1-E7F09A2E`。來源與收件任務皆讀回 `completed`，並確認 `prompt_submitted`、`turn_stopped` 對應同一回合。該回合未執行命令或變更檔案。
+- **接手。** 本次實機由 Host 根據觀測到的回合回報活動。下一個驗收是讓 VM1 本機的 App Server worker 接手一筆唯讀測試派送，並由 VM1 的 Codex hooks 自動回報同一回合的活動。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
