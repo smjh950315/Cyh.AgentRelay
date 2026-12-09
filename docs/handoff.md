@@ -1,0 +1,23 @@
+# 開發交接紀錄
+
+## 2026-12-09 初始基準
+
+- **目的。** 接手者應能在沒有先前聊天紀錄的情況下，從此方案實作第一個可驗收流程。需求與案例見[產品規格](requirements.md)。
+- **現有內容。** `Cyh.AgentRelay.slnx` 包含 `Cyh.AgentRelay.Api/Cyh.AgentRelay.Api.csproj`，使用 .NET 10 Web SDK 與 Minimal API 範本，現有 GET 路由為 `/weatherforecast`。目前尚待實作認證、資料庫、Relay 端點、Codex 整合、NGINX 部署與復原演練。
+- **已驗證。** 在 Host 的 `Z:\Codex_Env_Win\Cyh.AgentRelay`，SDK 11.0.101 執行 `dotnet build Cyh.AgentRelay.slnx --nologo --verbosity quiet` 成功，0 警告、0 錯誤。沒有端到端派送測試。前次 VoiceFoundry 查核只驗證 Host 能讀到一筆 VM1 既有對話；送出新指示、啟動執行及自動回報仍待驗證。
+- **下一步。** 建議先完成「Host 指定一則待驗證線索 → VM1 的既有任務讀取並回覆 → VM2 被拒絕」的 API 與 PostgreSQL 整合測試。以兩個測試任務、三組裝置身分和獨立工作目錄驗收，再接桌面派送。資料庫配置、正式服務 URL 與憑證交付方式尚待部署時決定。
+- **接手位置。** 從此儲存庫的 Git ref 取得對應版本。掛載共享資料夾的不同路徑仍可能操作同一份 checkout。用 `git rev-parse HEAD` 確認接手版本；如採獨立 clone，須有接收端可取得的儲存庫或 bundle。
+
+## 每次任務交接填寫
+
+在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
+
+```text
+日期／任務 ID／接收任務或裝置：
+目標與驗收條件：
+分支、已交付的 commit 或 patch 位置：
+工作目錄、未提交／未追蹤檔案及取得方式：
+已完成與驗證證據（命令、結果、產物位置）：
+待驗證假設、卡點、相依版本：
+下一個具體動作，以及如何判斷成功：
+```

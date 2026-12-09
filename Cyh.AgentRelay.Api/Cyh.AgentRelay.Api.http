@@ -1,0 +1,6 @@
+@Cyh.AgentRelay.Api_HostAddress = http://localhost:5199
+
+GET {{Cyh.AgentRelay.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
