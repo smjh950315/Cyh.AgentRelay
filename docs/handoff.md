@@ -41,6 +41,12 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **目前證據。** 已在 `codex_dev` 透過 Host Remote Control 驗證既有 VM1 對話可接收派送。VM1 本機 App Server 能否以相同 Windows 使用者讀取該對話，以及從 VM1 可到達的測試 API URL，仍待接手時核對。
 - **下一步。** 由 WIN11-VM1 Codex 先依[實作指南第一節](worker-implementation-guide.md#1-核對-checkout-與-codex)唯讀驗證本機 `thread/read`，記錄找到的 thread 與狀態，再實作前景 Worker。
 
+## 2026-12-10 API 反向代理路徑前綴
+
+- **交付。** `PathBase` 可由環境變數或本機設定覆寫。API 在路由前處理前綴。[第一階段操作](stage-one.md#nginx-路徑前綴)提供保留前綴的同機 NGINX 範例及 Worker URL。
+- **驗證。** Release 建置成功。回環測試覆蓋根路徑、設定前綴、環境變數優先、受信任 loopback 代理的 HTTPS 標頭，以及保留前綴與查詢字串的重新導向。
+- **接手。** 部署時將 NGINX 的 `location` 與 API 的 `PathBase` 設成相同前綴，再從對外 HTTPS 位址驗證路由。本次在開發主機執行回環測試。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。

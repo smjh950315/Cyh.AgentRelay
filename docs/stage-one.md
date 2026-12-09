@@ -17,6 +17,22 @@ GRANT SELECT, INSERT ON relay.task_updates TO agentrelay_api;
 3. 設定服務端環境變數 `ConnectionStrings__AgentRelay` 和每台裝置的 `Relay__DeviceTokens__host`、`Relay__DeviceTokens__vm1`、`Relay__DeviceTokens__vm2`。每組 token 以安全亂數產生 32 bytes，再以無填充 Base64URL 編碼。客戶端只持有自己的 token。重建裝置時可輪替其 token，重新啟動 API 後生效。
 4. 執行 `dotnet run --project Cyh.AgentRelay.Api --launch-profile http` 即可在開發環境使用本機端點。正式部署由 HTTPS 反向代理提供入口。
 
+## NGINX 路徑前綴
+
+`PathBase` 預設為空，供根路徑部署使用。若入口使用 `/agentrelay`，在伺服器設定環境變數 `PathBase=/agentrelay`，或在 `appsettings.local.json` 設定 `"PathBase": "/agentrelay"`，再重啟 API。Worker 的 `RELAY_API_URL` 同樣包含該前綴，例如 `https://relay.example.com/agentrelay`。
+
+同機 NGINX 可在現有的 HTTPS `server` 區塊加入下列 `location`。上游位址和埠依實際部署調整。這裡的 `proxy_pass` 保留完整請求路徑，API 在路由比對前取出 `/agentrelay`。 [NGINX proxy_pass](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass)
+
+```nginx
+location /agentrelay/ {
+    proxy_pass http://127.0.0.1:5199;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+公開 API 路徑為 `/agentrelay/api/v1/...`。此範例使用 ASP.NET Core 預設的 loopback 代理信任範圍處理 `X-Forwarded-Proto`，使 HTTPS 在 NGINX 終止後仍能正確辨識。若 NGINX 從另一台主機或容器直接代理到 API，須依實際來源位址配置受信任的代理。 [ASP.NET Core 反向代理設定](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0)
+
 ## API 契約
 
 所有請求使用 `Authorization: Bearer <device-token>`。持有有效裝置憑證的客戶端共用登記目錄，可看到專案、checkout 路徑與任務索引（名稱、持有者、狀態）。持有有效裝置憑證即可建立專案，裝置登記後可加入 checkout。任務詳情、狀態變更和筆記另外要求 `X-Relay-Task-Token`，而且裝置必須持有該任務。保留每個任務各自的 token，以便日後恢復；不要把 token 或機密放進環境清單、任務名稱或筆記。任務索引可用來發現接收者。

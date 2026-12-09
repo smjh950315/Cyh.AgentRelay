@@ -1,4 +1,5 @@
 using Cyh.AgentRelay.Api.Relay;
+using Microsoft.AspNetCore.HttpOverrides;
 using Npgsql;
 
 namespace Cyh.AgentRelay.Api
@@ -29,7 +30,18 @@ namespace Cyh.AgentRelay.Api
 
             // Configure the HTTP request pipeline.
 
+            var pathBase = app.Configuration["PathBase"]?.Trim().TrimEnd('/');
+            if (!string.IsNullOrEmpty(pathBase))
+            {
+                app.UseForwardedHeaders(new ForwardedHeadersOptions
+                {
+                    ForwardedHeaders = ForwardedHeaders.XForwardedProto
+                });
+                app.UsePathBase(pathBase);
+            }
+
             app.UseHttpsRedirection();
+            app.UseRouting();
 
             app.UseAuthorization();
 
