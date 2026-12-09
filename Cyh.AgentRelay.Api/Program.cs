@@ -39,8 +39,8 @@ namespace Cyh.AgentRelay.Api
                 });
                 app.UsePathBase(pathBase);
             }
-
-            app.UseHttpsRedirection();
+            // remove the https redirection due to reverse proxy
+            //app.UseHttpsRedirection();
             app.UseRouting();
 
             app.UseAuthorization();
