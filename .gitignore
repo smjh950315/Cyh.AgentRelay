@@ -432,3 +432,5 @@ FodyWeavers.xsd
 *.stackdump
 .DS_Store
 Thumbs.db
+
+appsettings.local.json

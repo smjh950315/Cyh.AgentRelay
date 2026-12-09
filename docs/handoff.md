@@ -8,6 +8,12 @@
 - **下一步。** 建議先完成「Host 指定一則待驗證線索 → VM1 的既有任務讀取並回覆 → VM2 被拒絕」的 API 與 PostgreSQL 整合測試。以兩個測試任務、三組裝置身分和獨立工作目錄驗收，再接桌面派送。資料庫配置、正式服務 URL 與憑證交付方式尚待部署時決定。
 - **接手位置。** 從此儲存庫的 Git ref 取得對應版本。掛載共享資料夾的不同路徑仍可能操作同一份 checkout。用 `git rev-parse HEAD` 確認接手版本；如採獨立 clone，須有接收端可取得的儲存庫或 bundle。
 
+## 2026-12-09 PostgreSQL 連線設定
+
+三個 appsettings 檔案採用 Npgsql 格式的 `ConnectionStrings:AgentRelay`，內含範例值。基本與 Development 範例可從 Git 取得；小寫 `appsettings.local.json` 由各工作目錄自行管理，排除於 Git、建置及發佈輸出。若工作目錄位於 SMB，共享目錄的讀取權限仍適用。
+
+目前範本尚未連接資料庫；預設 Development 設定會載入 `appsettings.Development.json`。若要在個別機器提供實值，可設定 `ConnectionStrings__AgentRelay` 環境變數。另行使用小寫 local 檔作為覆寫來源時，須明確配置載入方式與優先順序。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
