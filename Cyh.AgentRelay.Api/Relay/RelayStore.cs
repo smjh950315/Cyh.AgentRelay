@@ -4,7 +4,7 @@ using NpgsqlTypes;
 
 namespace Cyh.AgentRelay.Api.Relay;
 
-internal sealed class RelayStore(NpgsqlDataSource dataSource)
+internal sealed partial class RelayStore(NpgsqlDataSource dataSource)
 {
     public async Task<JsonElement?> Query(
         string sql, CancellationToken ct, params (string Name, object? Value)[] parameters)

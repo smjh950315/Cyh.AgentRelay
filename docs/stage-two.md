@@ -92,3 +92,26 @@ GRANT SELECT ON relay.task_events TO agentrelay_api;
 寫入和事件同屬一筆 PostgreSQL 交易。訂閱端每次讀取最多 100 筆，追上進度後每秒檢查一次，閒置約 15 秒送出 SSE 註解保活。讀取使用短查詢，等待期間會歸還資料庫連線。NGINX 須停用串流緩衝；API 已回傳 `X-Accel-Buffering: no`，若代理忽略此標頭，請在 SSE location 設定 `proxy_buffering off;`，讀取逾時應長於保活間隔。
 
 在已套用三個遷移的獨立測試資料庫與 loopback API 執行 `python scripts/verify-sse.py http://127.0.0.1:5199`，使用與第一階段相同的三組全新測試裝置憑證。測試涵蓋同機其他任務、不同裝置、來源與收件者的可見範圍、冪等重送，以及超過一頁的斷線補取。
+
+## 新發現的收件建議
+
+部署帳號在 003 後套用 [004_recipient_suggestions.sql](../database/004_recipient_suggestions.sql)，再依部署環境的 API 角色名稱授權。
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON relay.recipient_suggestions TO agentrelay_api;
+```
+
+下表路徑接在 `/api/v1/tasks/{作者任務 ID}`。每次請求都帶作者的裝置 bearer token 與 `X-Relay-Task-Token`。客戶端產生並保存建議 UUID，重試沿用同一個 UUID 與內容。
+
+| 請求 | 用途 |
+| --- | --- |
+| `PUT /suggestions/{id}` | 提供 `body`、`evidence`、`environment`，保存私人草稿。讀取 `proposedTaskId` 與 `reason`。 |
+| `PUT /suggestions/{id}/decision` | `{"action":"accept"}` 採用建議，`{"action":"redirect","recipientTaskId":"…"}` 指定其他有效任務，`{"action":"skip"}` 保留私有。 |
+| `GET /suggestions/{id}` | 作者查回原建議、理由、決定與時間、實際收件者、筆記 ID 和最新驗證結果。 |
+| `GET /suggestions/metrics` | 作者任務的預覽、決定、採用、改派及略過筆數。採用率分母為已有決定且原有建議對象的筆數，分母為零時回傳 null。 |
+
+建議從同專案其他未完成任務的公開標題取詞，比對發現正文。依相異共同詞數排序，忽略常見英文詞，連續漢字以相鄰兩字比對。唯一最高分的理由包含命中詞；零分或最高分同分由作者自行選擇或略過。重送預覽會讀回原推薦快照。任務完成後無法再選為新的收件者。
+
+作者決定分享後，單筆交易建立定向筆記並記錄決定。來源及選定任務依既有 SSE 收到 `note.shared`；收件者透過原筆記回覆，作者查建議即可看到結果。相同決定可安全重送，修改已提交的決定回傳 409。預覽與略過都只保存在作者任務內。
+
+在套用 001–004 的全新獨立資料庫，以三組測試裝置憑證執行 `python scripts/verify-suggestions.py http://127.0.0.1:5199`。測試以事先指定的正確收件者或無建議標籤評估推薦，另核對選定對象與投遞紀錄。實際使用的採用率由作者決定統計。
