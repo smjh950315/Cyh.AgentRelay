@@ -62,6 +62,12 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **實機狀態。** VM1 再次唯讀查到指定 thread，獨立 App Server 回傳 `notLoaded`。預設 `codex app-server proxy` 連本機控制 socket 回報 Windows 錯誤 10050。實機尚未送出派送。VM1 的現行工作程序未收到 Relay 環境變數。
 - **下一步。** 取得 Host 測試 API 的 HTTPS 基底 URL、VM1 綁定及憑證在 VM1 的載入位置後，先從 VM1 用任務身分讀取測試任務與其 `dispatches?state=queued&limit=1`。驗證成功後，核對擁有目標 thread 的本機 App Server 回報 idle，再進行一筆指定確認碼的派送。
 
+## 2026-12-10 VM1 Worker 開發憑證設定
+
+- **交付。** 共享分支 `refs/heads/codex/vm1-worker`。Worker 的 `Relay:BypassCertificateValidation` 預設為 `false`；VM1 的 Worker 專案目錄已有忽略於 Git 的 `appsettings.local.json`，此值為 `true`。其他機器可依[前景執行方式](worker-implementation-guide.md#前景執行方式)建立自己的本機設定。
+- **驗證。** Release 建置成功，0 警告、0 錯誤。自簽 HTTPS 測試中，預設設定拒絕憑證，本機覆寫後可送達 HTTP 請求；環境變數覆寫回 false 後再次拒絕。建置及發佈產物均僅包含預設設定。VM1 以前景 Worker 與隨機未登記的 token 連線至 Host 開發入口，取得 HTTP 401。
+- **下一步。** 在 VM1 載入已登記的測試任務綁定與裝置、任務 token，核對任務詳情與收件佇列。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。

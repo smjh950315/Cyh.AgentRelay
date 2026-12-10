@@ -8,8 +8,10 @@ if (args is not ([] or ["--once"]))
 
 try
 {
-    var settings = Settings.Load(args.Length == 1);
     var builder = Host.CreateApplicationBuilder();
+    builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: false)
+        .AddEnvironmentVariables();
+    var settings = Settings.Load(args.Length == 1, builder.Configuration);
     builder.Services.AddSingleton(settings);
     builder.Services.AddSingleton<RelayClient>();
     builder.Services.AddSingleton<Journal>();

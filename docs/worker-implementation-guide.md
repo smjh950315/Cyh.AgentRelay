@@ -28,6 +28,16 @@ codex --version
 
 ### 前景執行方式
 
+Worker 的 `appsettings.json` 預設將 `Relay:BypassCertificateValidation` 設為 `false`。若測試 API 使用開發憑證，在 Worker 內容根目錄的 `appsettings.local.json` 設定下列內容後重新啟動。以 `dotnet run --project Cyh.AgentRelay.Worker` 執行時，本機檔放在該專案目錄。直接啟動 DLL 時，使用程序工作目錄。本機檔排除於 Git、建置與發佈輸出。設為 `true` 時，Worker 會接受所設定 Relay HTTPS 位址提供的憑證，包括名稱、期限或信任鏈驗證失敗的憑證。
+
+```json
+{
+  "Relay": {
+    "BypassCertificateValidation": true
+  }
+}
+```
+
 先建置 Release，並由目前 VM 使用者的環境提供 [Stage 2 設定](stage-two.md#活動回報) 中的六個 `RELAY_` 變數。Worker 會讀回 Relay 任務綁定，再核對本機對話。預設使用 `codex app-server proxy` 連到已載入目標對話的本機 App Server。若需指定其已知控制 socket，設定 `RELAY_CODEX_SOCKET` 為本機絕對路徑。獨立 JSONL 程序可設 `RELAY_CODEX_TRANSPORT=stdio`。若唯讀查詢得到 `notLoaded` 或 `active`，派送會留在佇列。使用 proxy 時，請確認目標 App Server 的 hooks 設定讓 Worker 負責這次派送的活動紀錄。
 
 ```powershell

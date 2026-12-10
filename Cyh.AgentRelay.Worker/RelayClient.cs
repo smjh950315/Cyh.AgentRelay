@@ -16,7 +16,14 @@ internal sealed class RelayClient : IDisposable
     public RelayClient(Settings settings)
     {
         this.settings = settings;
-        http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
+        if (settings.BypassCertificateValidation)
+        {
+            handler.ServerCertificateCustomValidationCallback = (request, _, _, _) =>
+                Uri.Compare(request.RequestUri, settings.Api, UriComponents.SchemeAndServer,
+                    UriFormat.UriEscaped, StringComparison.OrdinalIgnoreCase) == 0;
+        }
+        http = new HttpClient(handler)
         {
             BaseAddress = new Uri(settings.Api, $"api/v1/tasks/{settings.TaskId}/"), Timeout = settings.HttpTimeout,
         };

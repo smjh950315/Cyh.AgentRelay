@@ -9,6 +9,7 @@ internal sealed class Settings
     public required string DeviceToken { get; init; }
     public required string TaskToken { get; init; }
     public required bool Once { get; init; }
+    public bool BypassCertificateValidation { get; init; }
 
     public string Codex { get; } = Env("RELAY_CODEX_EXECUTABLE") ?? "codex";
     public string Transport { get; } = Env("RELAY_CODEX_TRANSPORT") ?? "proxy";
@@ -34,7 +35,7 @@ internal sealed class Settings
     private static bool IsToken(string token) => token.Length == 43 &&
         token.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
-    public static Settings Load(bool once)
+    public static Settings Load(bool once, IConfiguration configuration)
     {
         var url = new Uri(Required("RELAY_API_URL").TrimEnd('/') + "/", UriKind.Absolute);
         if ((url.Scheme != "https" && !(url.Scheme == "http" && IsLoopback(url))) ||
@@ -44,6 +45,7 @@ internal sealed class Settings
         var settings = new Settings
         {
             Api = url, TaskId = Guid.Parse(Required("RELAY_TASK_ID")), Once = once,
+            BypassCertificateValidation = bool.Parse(configuration["Relay:BypassCertificateValidation"] ?? "false"),
             HostId = Required("RELAY_CODEX_HOST_ID"), ThreadId = Required("RELAY_CODEX_THREAD_ID"),
             DeviceToken = Required("RELAY_DEVICE_TOKEN"), TaskToken = Required("RELAY_TASK_TOKEN"),
         };
