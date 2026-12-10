@@ -142,6 +142,13 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **釋放條件。** 同版協定只允許取消呼叫端自己的訂閱。最後一個訂閱結束且對話無活動，經卸載延時後，伺服器可單獨卸載該 thread。寫入者正常關閉也可釋放鎖。現有桌面工具沒有可代桌面連線執行 unsubscribe 的入口。這次沒有對桌面執行關閉操作。[取消訂閱實作](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/app-server/src/request_processors/thread_processor.rs#L1202-L1232)、[局部卸載條件](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/app-server/src/request_processors/thread_lifecycle.rs#L47-L75)
 - **下一步。** VM1 操作端若看到標題為「Test host message reception」的專屬分頁，請只用該分頁的關閉鈕關閉並保持關閉。若只有側欄項目或主視窗，保留現況。之後用新 stdio 程序對原 ID 進行 resume/read；兩者均回傳原 ID、idle 後，讓程序正常退出，再由另一新程序重做一次。Host 暫緩入列。
 
+## 2026-12-10 14:51 VM1 桌面 App 重啟後的寫入權實測（台北時間）
+
+- **續接前。** 14:50:44，原 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1` 的專屬鎖檔不存在，Windows Restart Manager 對該路徑列出 0 個使用程序。重啟後的桌面 App Server 為 Session 1 的 `codex.exe` PID 7160，父程序為 ChatGPT。
+- **兩次獨立續接。** 以 Worker 帳號依序啟動兩個全新的 CLI stdio App Server，各自完成 initialize。14:50:58，PID 18260 的 `thread/resume` 與 `thread/read` 均回傳原 ID 及 `idle`，關閉 stdin 後正常退出（0）。第一個程序退出後才啟動 PID 14436，14:50:59 兩個呼叫也都回傳原 ID 及 `idle`，該程序正常退出（0）。
+- **退出後。** 14:51:02 再查同一路徑，鎖檔不存在，Restart Manager 列出 0 個使用程序。已證實這輪兩個程序能依序取得並釋放同一對話的寫入權。測試期間桌面保持原畫面，沒有建立派送、認領或啟動回合。
+- **接手。** 本輪只驗證寫入權。若後續恢復派送驗收，下一步為驗證實際單筆 Worker 在自己的 stdio 子程序重做同一項檢查；Host 仍待單筆模式驗收就緒再入列。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
