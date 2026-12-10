@@ -55,6 +55,13 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **驗證。** Release 建置成功。回環測試覆蓋根路徑、設定前綴、環境變數優先、受信任 loopback 代理的 HTTPS 標頭，以及保留前綴與查詢字串的重新導向。
 - **接手。** 部署時將 NGINX 的 `location` 與 API 的 `PathBase` 設成相同前綴，再從對外 HTTPS 位址驗證路由。本次在開發主機執行回環測試。
 
+## 2026-12-10 VM1 Worker 模擬驗收與 Host 準備
+
+- **交付。** 共享儲存庫 `refs/heads/codex/vm1-worker` 的 `90891b6` 整合 Worker、收件佇列與 main 的反向代理前綴。Host 的測試 API 可從此版本建置。VM1 使用獨立 worktree。
+- **已驗證。** Release 建置 0 警告、0 錯誤。在 VM1 新建 PostgreSQL 16.2，套用 001、002 遷移，使用獨立 API 角色、臨時裝置憑證及帶 `/agentrelay` 前綴的 loopback API。執行 `scripts/verify-worker.py` 通過（退出碼 0），涵蓋舊佇列、任務隔離、忙碌對話、認領及終止回報重送、提早收到終止事件、送出後依標記復原、歧義及遺失認領紀錄。測試 PostgreSQL 與 API 已停止。
+- **實機狀態。** VM1 再次唯讀查到指定 thread，獨立 App Server 回傳 `notLoaded`。預設 `codex app-server proxy` 連本機控制 socket 回報 Windows 錯誤 10050。實機尚未送出派送。VM1 的現行工作程序未收到 Relay 環境變數。
+- **下一步。** 取得 Host 測試 API 的 HTTPS 基底 URL、VM1 綁定及憑證在 VM1 的載入位置後，先從 VM1 用任務身分讀取測試任務與其 `dispatches?state=queued&limit=1`。驗證成功後，核對擁有目標 thread 的本機 App Server 回報 idle，再進行一筆指定確認碼的派送。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
