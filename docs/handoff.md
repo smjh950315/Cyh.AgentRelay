@@ -224,6 +224,14 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - Host 已從 VM2 的 Remote Control 歷史清單核對「Test session on VM2」，聊天 ID 為 `01a26052-b624-77d2-86d8-77ecb05df896`，工作目錄為共用的 Cyh.AgentRelay checkout。這次只有讀取聊天清單；測試以獨立 Relay 任務模擬該收件端。
 - **下一步。** 在開發環境套用 004、授權並部署 API 後，核對該 VM2 聊天的 Relay 任務綁定，經 NGINX HTTPS 驗收一次 Host 選 VM1、VM2 收不到筆記與事件的流程。
 
+## 2026-12-10 開發部署與 VM2 收件隔離驗收
+
+- 已在 `codex_dev` 交易內套用 004，核對 API 角色的 SELECT、INSERT、UPDATE 權限。開發容器 `agent_relay_dev` 執行 `3f9936e` 的 linux-x64 API，容器內 DLL SHA-256 為 `f1445f0eb64b8bee11d2d50007425c7a7ca14b4ce3223673eebcd4735f29e860`。更新前的 DLL 與 PDB 在部署根目錄 `bak/before-suggestions-3f9936e/`。
+- Host 透過 VM2 Remote Control 清單核對「Test session on VM2」的 host、chat ID 及共用工作目錄。在既有驗收專案 `6d1e7da3-dc52-4556-b6a4-603112dc86c2` 為 VM2 建立獨立 dev 裝置身分，將 Relay 任務 `c7f44c4e-d2cf-4407-8918-196ce2b302cd` 綁至該聊天 `01a26052-b624-77d2-86d8-77ecb05df896`。經 HTTPS 用該身分讀回綁定。三個 API 客戶端均在 Host 執行，沒有啟動 VM 聊天回合。VM2 測試憑證保存在 Host 帳號的 `%LOCALAPPDATA%/Cyh.AgentRelay/HostAcceptance/vm2-suggestions.dpapi`。
+- 三個客戶端先開啟 NGINX HTTPS 訂閱，每次連線核對上一節記錄的自簽憑證指紋。Host 建議 `1e49168e-d3b5-4724-9a65-a482cb45ca80` 以 acceptance、recipient、worker 三詞選中 VM1。Host 採用後以相同請求重送，兩次取得同一筆 `f662ab52-072d-4e1e-89cc-eee019bde06b`。Host 與 VM1 各可讀取該筆記，VM2 的筆記清單無此筆，VM2 讀取原建議及 VM1 收件匣時均為 404。
+- 在 Host 寫入後，VM2 提交自己的進度更新作為界線。即時訂閱及從游標 0 重連的結果一致，Host 與 VM1 各自收到序號 1 的 `note.shared`，VM2 只收到序號 1 的 `task.updated`。PostgreSQL 複核該發現僅一筆筆記，兩筆分享事件的任務 ID 與一筆 VM2 進度事件均相符。
+- **下一步。** 依需求的「收尾時發生故障」情境，安排在輸出成果後、回報完成前中斷一次任務，再驗證接手者能核對原成果且只登記一次完成。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
