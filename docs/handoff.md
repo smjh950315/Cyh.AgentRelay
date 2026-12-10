@@ -107,6 +107,13 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **Worker 傳輸相容性。** 另一個隔離的 CLI App Server 以 `--listen unix://` 啟動，對其指定 socket 執行 `proxy --sock`，完成真正的 WebSocket HTTP 101 握手並核對 accept。這個 proxy 是雙向位元組轉送器。現有 `Cyh.AgentRelay.Worker/AppServer.cs` 對 proxy 直接寫讀 JSONL；即使改指有效的 Unix listener，仍需相應的 WebSocket 傳輸支援。隔離實例沒有載入測試對話，也沒有建立派送。參考[官方傳輸說明](https://learn.chatgpt.com/docs/app-server)及[相同 CLI 版本的 proxy 原始碼](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/cli/src/app_server_proxy.rs)。
 - **下一步。** VM1 操作端在適合切換檢視的時間，於同一桌面工作階段開啟指定既有對話、保持停在該對話且不送訊息，再由桌面 metadata 唯讀核對是否為 idle。開啟會切換檢視並可能載入對話。確認 idle 後，還須為 Worker 確認可接到同一擁有者實例的受支援傳輸。這次未重啟桌面、變更端點、啟動 Worker 或送出回合。
 
+## 2026-12-10 VM1 開啟指定對話後的雙端讀取（6d1e7da3）
+
+- **桌面證據。** 以桌面導覽工具開啟「Test host message reception」，回傳 `navigated=true`，畫面留在該對話。以 `hostId=local`、`includeTurns=false` 在 Worker 診斷前後讀取同一 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1`，兩次均為 `idle`。
+- **Worker 實際連線。** 在暫存 .NET 程序直接編入本分支的 `AppServer.cs` 與 `Settings.cs`，只呼叫 `Initialize` 及 `Thread(resume:false, history:false)`。預設 proxy 在 initialize 回報 `EndOfStreamException`，未進入 thread/read。同行 CLI 探測不存在的預設 socket 仍得到 Windows 10050；桌面子 App Server PID 5728（Session 1）沒有指定 --listen，TCP listener 數 0。獨立 stdio 模式 initialize 成功且讀回相同 thread ID，但狀態為 `notLoaded`。桌面 stdio 屬於桌面用戶端，目前兩條 Worker 路徑均未通過同實例驗收。
+- **Relay 複核。** VM1 以已核對雜湊的 CMS 收件身分再次唯讀查詢，任務、專案、Codex host 和 thread 綁定相符。queued、claimed、accepted 皆 HTTP 200 與空陣列；無 dispatch.json 或暫存檔。Worker 程序數 0，未認領、建立派送或送出新回合。
+- **下一步。** 在變更桌面部署前，先確認是否有桌面與 Worker 可共同連線的受支援 App Server 端點；以 Worker 端唯讀查詢能在該擁有者實例讀到同一個 idle thread 作為放行條件。Host 暫緩入列。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
