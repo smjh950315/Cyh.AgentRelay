@@ -32,7 +32,7 @@ internal sealed class RelayStore(NpgsqlDataSource dataSource)
             ("status", update.Status), ("checkpoint", update.Checkpoint), ("next", update.NextStep)]);
 
         // Serialize writers for this task so retries can read the original operation's result.
-        command.CommandText = "SELECT version FROM relay.tasks WHERE id = @task FOR UPDATE";
+        command.CommandText = "SELECT version FROM relay.tasks WHERE id = @task FOR NO KEY UPDATE";
         await command.ExecuteScalarAsync(ct);
         command.CommandText = """
             SELECT CASE WHEN expected_version = @version AND status = @status

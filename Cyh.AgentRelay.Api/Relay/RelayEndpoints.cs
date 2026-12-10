@@ -50,6 +50,7 @@ internal static partial class RelayEndpoints
             return await next(invocation);
         });
         task.MapGet("", ReadTask);
+        task.MapGet("/events", StreamTaskEvents);
         task.MapPut("/updates/{operationId:guid}", UpdateTask);
         task.MapGet("/notes", ListNotes);
         task.MapPut("/notes/{noteId:guid}", ShareNote);

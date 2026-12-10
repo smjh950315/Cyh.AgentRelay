@@ -69,4 +69,26 @@ python scripts/codex-relay.py dispatch <dispatch-id>
 | `POST /dispatches/{dispatchId}/claim` | 收件任務提供 `claimId`、`codexHostId` 和 `codexThreadId`。 |
 | `PUT /dispatches/{dispatchId}/result` | 持有認領權的收件任務回報 `claimId`、`state`、`codexTurnId` 和選填的 `detail`。 |
 
-本次範圍涵蓋 HTTP 查詢、hook 回報及單次派送。即時訂閱與關聯建議仍依[產品規格](requirements.md)另行實作。
+## 任務事件訂閱與斷線補取
+
+部署帳號接續 001、002 執行 [003_task_events.sql](../database/003_task_events.sql)。依實際日常 API 角色名稱授予讀取事件的權限：
+
+```sql
+GRANT SELECT ON relay.task_events TO agentrelay_api;
+```
+
+`GET /api/v1/tasks/{taskId}/events` 使用相同的裝置 bearer 與 `X-Relay-Task-Token`。成功回應為 `text/event-stream`。每個事件的 `id` 是「任務 UUID:該任務的遞增序號」，`event` 是下表的名稱，`data` 是單行 JSON。資源的詳細內容可從原有授權 GET 查回。
+
+| 事件 | 收件範圍 | data 欄位 |
+| --- | --- | --- |
+| `task.updated` | 被更新的任務 | `id`（操作 ID）、`status`、`version` |
+| `note.shared` | 筆記來源與收件任務 | `id`（筆記 ID） |
+| `note.replied` | 原筆記來源與收件任務 | `id`（回覆 ID）、`noteId`、`outcome` |
+| `dispatch.changed` | 派送來源與收件任務 | `id`（派送 ID）、`state`、`turnId` |
+| `codex.activity` | 回報活動的任務 | `id`（活動 ID）、`kind`、`threadId`、`turnId` |
+
+首次連線會從該任務最早的已記錄事件開始。事件紀錄從 003 遷移起建立；既有筆記、任務與派送可用原 GET 讀取現況。處理完一個完整事件後，客戶端保存其 `id`。重連時帶入 `Last-Event-ID` 標頭，伺服器從下一筆補取並接續推送。處理和保存游標之間若中斷，客戶端可用事件 ID 去重。格式錯誤、超前或屬於其他任務的游標回傳 HTTP 400。無效裝置回傳 401，任務憑證或裝置歸屬不符回傳 404。
+
+寫入和事件同屬一筆 PostgreSQL 交易。訂閱端每次讀取最多 100 筆，追上進度後每秒檢查一次，閒置約 15 秒送出 SSE 註解保活。讀取使用短查詢，等待期間會歸還資料庫連線。NGINX 須停用串流緩衝；API 已回傳 `X-Accel-Buffering: no`，若代理忽略此標頭，請在 SSE location 設定 `proxy_buffering off;`，讀取逾時應長於保活間隔。
+
+在已套用三個遷移的獨立測試資料庫與 loopback API 執行 `python scripts/verify-sse.py http://127.0.0.1:5199`，使用與第一階段相同的三組全新測試裝置憑證。測試涵蓋同機其他任務、不同裝置、來源與收件者的可見範圍、冪等重送，以及超過一頁的斷線補取。
