@@ -47,6 +47,26 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **驗證。** Release 建置成功。回環測試覆蓋根路徑、設定前綴、環境變數優先、受信任 loopback 代理的 HTTPS 標頭，以及保留前綴與查詢字串的重新導向。
 - **接手。** 部署時將 NGINX 的 `location` 與 API 的 `PathBase` 設成相同前綴，再從對外 HTTPS 位址驗證路由。本次在開發主機執行回環測試。
 
+## 2026-12-10 Host → VM1 Worker 單筆派送驗收
+
+- **本輪修訂的驗收條件。** 對既有測試 thread，先確認桌面沒有執行中的 turn（`idle` 或已卸載），由 VM1 Worker 的 stdio 實例直接 `thread/resume → thread/read`；兩次回傳均須對應原 thread ID 且讀回 `idle`。此步不啟動 turn，桌面可保持載入。派送另行確認測試期間只有 Worker 會送訊息、收件綁定相符、無待處理或待復原派送，並由實際執行送出的 Worker 再核對 thread 與狀態。通過後沿用原 ID 驗收一筆，核對兩端終態、唯一回覆及同回合活動。
+- **首次執行。** Host 在共享 checkout 的 `main`（`cd63f87`）執行 `git show refs/heads/codex/vm1-worker:docs/host-worker-test-guide.md` 成功。當時指南分支為 `4ab826e`。開始時 Git 列出既有未追蹤檔 `dev_env.txt`。
+- **最後成功步驟與錯誤。** 已核對 checkout 與指南版本。執行指南的 Host 環境檢查時，第一個錯誤為 `缺少 RELAY_API_URL`。另核對程序、使用者與系統三個環境變數範圍，`RELAY_API_URL`、`RELAY_DEVICE_TOKEN`、`RELAY_TASK_ID`、`RELAY_TASK_TOKEN`、`RELAY_RECIPIENT_TASK_ID` 均未設定。
+- **派送證據。** 本次未發出 API 請求，部署 commit、來源與收件任務及 VM1 就緒狀態均待確認。指南指定的 thread 為 `01a25b49-54d5-7ba3-b542-f2f951808ac1`。本次未建立派送，無 dispatch、turn 或 event ID 可對帳，亦無兩端狀態或確認碼比對結果。
+- **依新版指南續測（`750e33f`）。** Host（SLEEPERHOMEPC）從第 1.1 節建立本輪來源與收件身分，已從 Host 帳號的 `%LOCALAPPDATA%/Cyh.AgentRelay/HostAcceptance/session.dpapi` 解密讀回，確認四個 token 各自獨立。預留 project ID 為 `6d1e7da3-dc52-4556-b6a4-603112dc86c2`、Host task ID 為 `dd9bf25c-6b0a-4b37-80f6-d4db55e97c94`、VM1 task ID 為 `6a283609-9819-4b90-b9c9-06467b7f615a`。兩端任務均待 API 登記。
+- **本輪停止點。** `dev_env.txt` 指向 `https://192.168.50.3/agent-relay-dev`。該 IP 不屬於 Host 的本機介面；Host 的 Windows 服務與程序查核未找到 Relay API 或 NGINX。實際測試 API 的設定與重啟入口、部署 commit 及資料庫綁定仍待確認。Host 對指定 HTTPS 入口做不帶 token 的查詢，在沙箱內外均得到 `curl (60) SEC_E_UNTRUSTED_ROOT (0x80090325)`，沒有 HTTP 回應。本輪尚未將裝置鍵載入部署、執行登記 PUT 或交付 VM1 設定；尚無就緒回覆、派送或回合證據。
+- **略過 TLS 憑證驗證後續測。** 依使用者指示，Host 重載本輪 DPAPI session，僅對上述開發入口的兩次請求略過 TLS 憑證驗證。來源與收件裝置分別用自己的 bearer token 呼叫 `GET /api/v1/devices/me`，兩次均取得 HTTP 401。最後成功步驟是收到開發入口的 HTTP 回應；目前卡在裝置認證。兩端任務仍待登記，尚未交付 VM1 設定或建立派送。
+- **兩端登記完成。** 在 `agent_relay_dev` 確認設定指向 `codex_dev` 及 `/agent-relay-dev`，加入本輪兩個裝置鍵並重啟。兩端裝置、checkout、任務的 PUT 與各自任務的 GET 均為 HTTP 200；Host 核對同專案清單包含兩個任務，VM1 收件任務綁定 `WIN11-VM1` 及上述 thread。
+- **部署與版本驗證。** 原部署 DLL 標示 `9eb9fee`，對 `state=queued&limit=0` 回傳 HTTP 200。從共享分支 `refs/heads/codex/vm1-worker` 的獨立 clone 發佈 Release API `750e33f`，備份原 DLL 與 PDB 後更新測試容器。重啟後來源任務讀回 HTTP 200，同一個無效 limit 探測回傳預期的 HTTP 400。原檔留在 SLEEPERHOMEPC 的 `%TEMP%/Cyh.AgentRelay.Acceptance.e4eb0aba0a9b4d8b9d87cc22acc92fac/deployed-before-750e33f/`。
+- **收件設定交付。** Host 經 VM1 操作對話核對該機器提供的 CMS 公開憑證檔 SHA-256，以此憑證加密六項收件設定，並將密文位置與 SHA-256 交給 VM1。VM1 回報私鑰在 Worker 帳號下且不可匯出。
+- **VM1 最後成功步驟。** VM1 比對密文雜湊、解密並在檢查程序載入六項設定。收件端 GET 任務回傳 HTTP 200，task、project、host 與 thread 全數相符。`queued`、`claimed`、`accepted` 查詢均為 HTTP 200 與空陣列，本輪沒有本機復原紀錄。VM1 原始驗收紀錄已在共享分支 `refs/heads/codex/vm1-worker` 的 `36e2a7a:docs/handoff.md` 核對。
+- **VM1 的 10050 診斷。** 共享分支 `codex/vm1-worker` 的 `f0f3277:docs/handoff.md` 記錄實測：桌面 App Server 使用 stdio，CLI proxy 預設的控制 socket 及父目錄均不存在，連線在 JSON-RPC 之前失敗。同帳號、同 Windows 工作階段可重現 10050；在有效的暫存端點上 AF_UNIX 可正常連線。對隔離的 Codex Unix listener 經 proxy 完成 WebSocket 握手（HTTP 101），而現行 Worker 對 proxy 使用 JSONL。
+- **開啟對話與 Worker 實測。** VM1 開啟既有對話「Test host message reception」並停留，沒有送訊息。桌面在 Worker 診斷前後唯讀查詢同一個 thread，兩次皆為 `idle`。使用 Worker 本身的連線程式碼測試時，預設 proxy 在 `initialize` 收到 `EndOfStreamException`，CLI 連預設 socket 回報 Windows `10050`。獨立 stdio 可完成握手，但同一 thread 在該實例為 `notLoaded`。明細見共享分支 `codex/vm1-worker` 的 `89ed2a1:docs/handoff.md`。
+- **方案 1：先釋放，再由 Worker 接手。** VM1 於台北時間 11:33:15 切離「Test host message reception」，原桌面實例於 11:33:19、11:34:35、11:38:02 和 11:38:37 均回報原 thread 為 `idle`。VM1 只看到一個 ChatGPT 頂層視窗，內部分頁及分割檢視尚待確認。CLI 的 `thread/unsubscribe` 只作用於呼叫者自己的訂閱。VM1 的紀錄已提交至共享分支 `codex/vm1-worker` 的 `0b724a3` 及 `605b1c6`。
+- **單筆派送狀態。** Host 讀回來源任務為 HTTP 200，查詢預留 dispatch ID `489bbf72-575d-480e-9a24-03152b29c547` 為 HTTP 404。本輪未入列，VM1 未執行 `thread/resume` 或啟動回合。
+- **依修訂條件驗收：續接未通過。** VM1 已先修正 Host 指南第 2 節與 Worker 規格，提交於共享分支 `codex/vm1-worker` 的 `1da9ae9`。預檢前後桌面均為 `idle`。Worker 實際連線程式完成 stdio `initialize`，隨後收到 `Codex rejected thread/resume`。同版 CLI 的獨立 stdio 子程序重試，取得 JSON-RPC `-32600 thread 01a25b49-54d5-7ba3-b542-f2f951808ac1 already has an active writer`。回應未指明持有寫入權的程序。兩次均未進入續接後的 `thread/read`，沒有送出訊息或建立 turn。Host 再查預留 dispatch ID 仍為 HTTP 404。
+- **下一步。** 若沿用原 thread，須先讓現有寫入者正常釋放寫入權，再重跑同一個 stdio 預檢；以 `resume` 成功及 `read` 讀回原 ID、`idle` 為準。若改用 Worker 專用新 thread，須另行確認驗收範圍與收件綁定。本輪停在原對話續接，未建立派送或新增單筆接手模式。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。

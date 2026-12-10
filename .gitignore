@@ -434,3 +434,4 @@ FodyWeavers.xsd
 Thumbs.db
 
 appsettings.local.json
+/.local-only/
