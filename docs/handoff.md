@@ -99,6 +99,14 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **停止點。** VM1 Worker 程序數為 0。獨立 stdio App Server 唯讀查到指定 thread，狀態為 `notLoaded`；預設桌面控制 socket 連線失敗，Windows 錯誤 10050。未取得擁有該對話的 App Server 回報 idle；本次無派送或新回合。
 - **下一步。** VM1 操作端確認擁有目標對話的 App Server 控制 socket 位置及可達性，再對原 thread 執行唯讀查詢；取得 idle 後回報 Host。
 
+## 2026-12-10 VM1 桌面控制 socket 10050 診斷（6d1e7da3）
+
+- **桌面讀取結果。** VM1 透過 Codex 桌面支援的 `read_thread` 工具在本機以 `includeTurns=false`，兩次讀取 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1` 的 metadata，皆回傳 `status.type=notLoaded`。第二次明確指定 local；第一次使用本機預設值。此路徑可觀察桌面狀態，Worker 仍缺乏對該桌面實例可用的連線。尚未就緒，Worker 程序數 0。
+- **程序與版本。** VM1 為 Windows 11 build 26300。診斷 shell、ChatGPT 桌面程序及其子 App Server 均由 Administrator 在 Windows Session 1 執行。桌面套件為 `26.1201.5006.0`；CLI 和桌面 App Server 使用同一套件內的 `app/resources/codex.exe`，版本 `0.174.0-alpha.17`。程序參數未指定 `--listen`。桌面日誌的本機啟動紀錄顯示 `transport=stdio`，當時該 App Server 無 TCP 監聽埠。
+- **10050 的位置。** 本機預設 `%USERPROFILE%/.codex/app-server-control` 目錄和其中的 `app-server-control.sock` 均不存在。`codex app-server daemon version` 於連線時回報 10050，尚未交換 JSON-RPC。以同帳號、同工作階段在獨立暫存目錄做 Windows AF_UNIX 對照：父目錄不存在時重現 10050、父目錄存在但無 socket 時得到 10061、自建 listener 與 client 連線成功。這些結果可解釋本次錯誤。
+- **Worker 傳輸相容性。** 另一個隔離的 CLI App Server 以 `--listen unix://` 啟動，對其指定 socket 執行 `proxy --sock`，完成真正的 WebSocket HTTP 101 握手並核對 accept。這個 proxy 是雙向位元組轉送器。現有 `Cyh.AgentRelay.Worker/AppServer.cs` 對 proxy 直接寫讀 JSONL；即使改指有效的 Unix listener，仍需相應的 WebSocket 傳輸支援。隔離實例沒有載入測試對話，也沒有建立派送。參考[官方傳輸說明](https://learn.chatgpt.com/docs/app-server)及[相同 CLI 版本的 proxy 原始碼](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/cli/src/app_server_proxy.rs)。
+- **下一步。** VM1 操作端在適合切換檢視的時間，於同一桌面工作階段開啟指定既有對話、保持停在該對話且不送訊息，再由桌面 metadata 唯讀核對是否為 idle。開啟會切換檢視並可能載入對話。確認 idle 後，還須為 Worker 確認可接到同一擁有者實例的受支援傳輸。這次未重啟桌面、變更端點、啟動 Worker 或送出回合。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
