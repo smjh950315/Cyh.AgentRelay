@@ -41,6 +41,14 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **目前證據。** 已在 `codex_dev` 透過 Host Remote Control 驗證既有 VM1 對話可接收派送。VM1 本機 App Server 能否以相同 Windows 使用者讀取該對話，以及從 VM1 可到達的測試 API URL，仍待接手時核對。
 - **下一步。** 由 WIN11-VM1 Codex 先依[實作指南第一節](worker-implementation-guide.md#1-核對-checkout-與-codex)唯讀驗證本機 `thread/read`，記錄找到的 thread 與狀態，再實作前景 Worker。
 
+## 2026-12-09 VM1 前景 Worker
+
+- **交付位置。** 共享儲存庫的 Git ref `refs/heads/codex/vm1-worker`，從 `f36c6ca` 分出。實作與操作方法見 [Worker 指南](worker-implementation-guide.md#前景執行方式)。Host 可從同一共享儲存庫讀取此 ref。原始 `main` checkout 有既存未追蹤檔，本次實作使用 VM1 獨立 worktree。
+- **實作。** 收件佇列依建立時間與 ID 排序。前景 Worker 支援單次或持續輪詢、任務與 thread 綁定核對、冪等回報、送出前寫入本機意圖，以及重啟後依標記和 turn ID 對帳。模擬驗收入口為 `scripts/verify-worker.py`。
+- **已核對。** MyCodexVM1 的 `mycodexvm1\administrator` 使用預設 `%USERPROFILE%/.codex`，Codex CLI `0.174.0-alpha.17` 已登入。獨立 stdio App Server 唯讀查到「Test host message reception」的唯一相符對話，`thread/read` 回傳 `01a25b49-54d5-7ba3-b542-f2f951808ac1`、`notLoaded`。預設 proxy 在 initialize 取得回應前關閉，桌面擁有者端的即時狀態仍待確認。SDK 11.0.100 的 `dotnet build Cyh.AgentRelay.slnx -c Release --nologo` 通過，0 警告、0 錯誤。
+- **驗收狀態。** 使用者要求等環境準備好再測。這次未啟動測試資料庫、執行模擬驗收或向實機對話送出 turn。VM1 可到達的測試 API、任務憑證來源與可觀察該對話 idle 的本機 App Server 連線仍待操作端準備。
+- **下一步。** 收到使用者的就緒通知後，先依[模擬驗收入口](worker-implementation-guide.md#模擬驗收入口)跑一次 `scripts/verify-worker.py`；成功條件為腳本列出 PASS 且結束碼為 0。
+
 ## 2026-12-10 API 反向代理路徑前綴
 
 - **交付。** `PathBase` 可由環境變數或本機設定覆寫。API 在路由前處理前綴。[第一階段操作](stage-one.md#nginx-路徑前綴)提供保留前綴的同機 NGINX 範例及 Worker URL。
@@ -67,6 +75,115 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **依修訂條件驗收：續接未通過。** VM1 已先修正 Host 指南第 2 節與 Worker 規格，提交於共享分支 `codex/vm1-worker` 的 `1da9ae9`。預檢前後桌面均為 `idle`。Worker 實際連線程式完成 stdio `initialize`，隨後收到 `Codex rejected thread/resume`。同版 CLI 的獨立 stdio 子程序重試，取得 JSON-RPC `-32600 thread 01a25b49-54d5-7ba3-b542-f2f951808ac1 already has an active writer`。回應未指明持有寫入權的程序。兩次均未進入續接後的 `thread/read`，沒有送出訊息或建立 turn。Host 再查預留 dispatch ID 仍為 HTTP 404。
 - **下一步。** 若沿用原 thread，須先讓現有寫入者正常釋放寫入權，再重跑同一個 stdio 預檢；以 `resume` 成功及 `read` 讀回原 ID、`idle` 為準。若改用 Worker 專用新 thread，須另行確認驗收範圍與收件綁定。本輪停在原對話續接，未建立派送或新增單筆接手模式。
 
+## 2026-12-10 VM1 Worker 模擬驗收與 Host 準備
+
+- **交付。** 共享儲存庫 `refs/heads/codex/vm1-worker` 的 `90891b6` 整合 Worker、收件佇列與 main 的反向代理前綴。Host 的測試 API 可從此版本建置。VM1 使用獨立 worktree。
+- **已驗證。** Release 建置 0 警告、0 錯誤。在 VM1 新建 PostgreSQL 16.2，套用 001、002 遷移，使用獨立 API 角色、臨時裝置憑證及帶 `/agentrelay` 前綴的 loopback API。執行 `scripts/verify-worker.py` 通過（退出碼 0），涵蓋舊佇列、任務隔離、忙碌對話、認領及終止回報重送、提早收到終止事件、送出後依標記復原、歧義及遺失認領紀錄。測試 PostgreSQL 與 API 已停止。
+- **實機狀態。** VM1 再次唯讀查到指定 thread，獨立 App Server 回傳 `notLoaded`。預設 `codex app-server proxy` 連本機控制 socket 回報 Windows 錯誤 10050。實機尚未送出派送。VM1 的現行工作程序未收到 Relay 環境變數。
+- **下一步。** 取得 Host 測試 API 的 HTTPS 基底 URL、VM1 綁定及憑證在 VM1 的載入位置後，先從 VM1 用任務身分讀取測試任務與其 `dispatches?state=queued&limit=1`。驗證成功後，核對擁有目標 thread 的本機 App Server 回報 idle，再進行一筆指定確認碼的派送。
+
+## 2026-12-10 VM1 Worker 開發憑證設定
+
+- **交付。** 共享分支 `refs/heads/codex/vm1-worker`。Worker 的 `Relay:BypassCertificateValidation` 預設為 `false`；VM1 的 Worker 專案目錄已有忽略於 Git 的 `appsettings.local.json`，此值為 `true`。其他機器可依[前景執行方式](worker-implementation-guide.md#前景執行方式)建立自己的本機設定。
+- **驗證。** Release 建置成功，0 警告、0 錯誤。自簽 HTTPS 測試中，預設設定拒絕憑證，本機覆寫後可送達 HTTP 請求；環境變數覆寫回 false 後再次拒絕。建置及發佈產物均僅包含預設設定。VM1 以前景 Worker 與隨機未登記的 token 連線至 Host 開發入口，取得 HTTP 401。
+- **下一步。** 在 VM1 載入已登記的測試任務綁定與裝置、任務 token，核對任務詳情與收件佇列。
+
+## 2026-12-10 Host 實機驗收指南
+
+- **交付。** 共享儲存庫分支 `refs/heads/codex/vm1-worker` 包含[Host 操作指南](host-worker-test-guide.md)。在共享 checkout 的其他分支可用 `git show refs/heads/codex/vm1-worker:docs/host-worker-test-guide.md` 直接讀取。
+- **已驗證。** 六段 PowerShell 均通過語法檢查。在模擬 HTTP 回應下核對了 Host 的版本檢查、舊 API 拒絕、單筆 PUT 及終止狀態輪詢。撰寫指南期間未在實機建立派送。
+- **下一步。** 由 Host 依指南第 1 節使用來源任務身分核對部署版本與同專案的收件任務，再依序執行至第 4 節並回填驗收結果。
+
+## 2026-12-10 Host 驗收環境缺項追蹤
+
+- **Host 回報。** 共享 main checkout 的交接紀錄顯示，Host 在指南第 1 節核對版本後遇到五個未設定的變數。該次尚未發出 API 請求或建立派送。
+- **修正與驗證。** 共享分支 `refs/heads/codex/vm1-worker` 的[Host 指南](host-worker-test-guide.md)會從共享根目錄的 `dev_env.txt` 補上缺少的基底網址。以該檔執行指南的環境檢查，確認網址可載入、已有網址優先，且會一次列出其餘四個缺項。此驗證只涵蓋準備設定。
+- **下一步。** 操作人員提供 Host 測試身分設定的載入位置及 VM1 的 Relay 收件任務 ID。Host 在同一工作階段載入裝置 token、來源任務 ID、來源任務 token 和收件任務 ID 後，接續第 1 節的已認證查詢。
+
+## 2026-12-10 Host 自建驗收身分與任務
+
+- **交付。** 共享儲存庫 `refs/heads/codex/vm1-worker` 的[Host 指南](host-worker-test-guide.md)第 1.1 至 1.3 節，涵蓋產生正式格式的測試 token 與 UUID、設定測試 API、以兩個不同裝置身分登記 checkout 與任務、讀回 ID、VM1 憑證交付及既有驗收流程。Host 的本輪機密保存在本機使用者的 DPAPI 檔案。
+- **已驗證。** Release 建置 0 警告、0 錯誤。VM1 以隔離 PostgreSQL 16.2、001/002 遷移及 loopback Relay API 執行指南的 PowerShell 程式碼。Windows PowerShell 與 pwsh 分別載入同一本輪紀錄，皆通過任務讀回、Host 佇列參數檢查與指定派送入列。跨裝置讀收件任務取得 404；兩輪後資料庫仍為 2 個裝置、1 個專案、2 個 checkout、2 個任務、1 筆派送。實際 Host 服務設定及 VM1 桌面對話派送待驗收。
+- **下一步。** Host 在可管理測試 API 的環境從指南第 1.1 節開始執行，讓該服務載入本輪兩個裝置設定後，接續登記來源與收件任務。
+
+## 2026-12-10 VM1 接收本輪 CMS 設定（6d1e7da3）
+
+- **交付。** Host 可從共享 checkout 讀取 DER 公開憑證 `.local-only/vm1-6d1e7da3.cer`。檔案 SHA-256 為 `F5D9F1928ABFF395363687C28673F38E007A027E3A68EA8A51FE0FD7E7E4A61F`。VM1 使用 Worker 帳號在 CurrentUser/My 建立本輪專用、效期七天的文件加密憑證，核對了不可匯出私鑰的設定，並以隨機測試文字完成 CMS 加密解密。
+- **VM1 狀態。** Worker 停止。獨立 stdio 以唯讀查詢找到指定 thread，但回報 `notLoaded`。連擁有者端的預設控制 socket 時得到 Windows 錯誤 10050，尚無 idle 證據。
+- **下一步。** Host 比對公開檔 SHA-256 後，用此憑證加密六個收件端設定，將 CMS 密文交回 VM1。
+
+## 2026-12-10 VM1 收件任務驗收第 2 節（6d1e7da3）
+
+- **設定與身分。** VM1 Worker 帳號已核對共享檔 `.local-only/vm1-6d1e7da3-worker.cms` 的 SHA-256 為 `C3F16210D6237E23010B08AF5273F2EA56ECF25DE22D7862C783544D58B4A0B1`，成功解密，六項設定僅載入本次檢查程序。啟動 Worker 的工作階段須重新從同份已驗證密文載入。
+- **API 與復原。** 以收件端身分唯讀 GET 取得 HTTP 200；task `6a283609-9819-4b90-b9c9-06467b7f615a`、project `6d1e7da3-dc52-4556-b6a4-603112dc86c2`、Codex host `WIN11-VM1` 與 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1` 均相符。queued、claimed、accepted 分別回傳 HTTP 200 和空陣列。本輪任務目錄中沒有 dispatch.json 或其暫存檔。
+- **停止點。** VM1 Worker 程序數為 0。獨立 stdio App Server 唯讀查到指定 thread，狀態為 `notLoaded`；預設桌面控制 socket 連線失敗，Windows 錯誤 10050。未取得擁有該對話的 App Server 回報 idle；本次無派送或新回合。
+- **下一步。** VM1 操作端確認擁有目標對話的 App Server 控制 socket 位置及可達性，再對原 thread 執行唯讀查詢；取得 idle 後回報 Host。
+
+## 2026-12-10 VM1 桌面控制 socket 10050 診斷（6d1e7da3）
+
+- **桌面讀取結果。** VM1 透過 Codex 桌面支援的 `read_thread` 工具在本機以 `includeTurns=false`，兩次讀取 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1` 的 metadata，皆回傳 `status.type=notLoaded`。第二次明確指定 local；第一次使用本機預設值。此路徑可觀察桌面狀態，Worker 仍缺乏對該桌面實例可用的連線。尚未就緒，Worker 程序數 0。
+- **程序與版本。** VM1 為 Windows 11 build 26300。診斷 shell、ChatGPT 桌面程序及其子 App Server 均由 Administrator 在 Windows Session 1 執行。桌面套件為 `26.1201.5006.0`；CLI 和桌面 App Server 使用同一套件內的 `app/resources/codex.exe`，版本 `0.174.0-alpha.17`。程序參數未指定 `--listen`。桌面日誌的本機啟動紀錄顯示 `transport=stdio`，當時該 App Server 無 TCP 監聽埠。
+- **10050 的位置。** 本機預設 `%USERPROFILE%/.codex/app-server-control` 目錄和其中的 `app-server-control.sock` 均不存在。`codex app-server daemon version` 於連線時回報 10050，尚未交換 JSON-RPC。以同帳號、同工作階段在獨立暫存目錄做 Windows AF_UNIX 對照：父目錄不存在時重現 10050、父目錄存在但無 socket 時得到 10061、自建 listener 與 client 連線成功。這些結果可解釋本次錯誤。
+- **Worker 傳輸相容性。** 另一個隔離的 CLI App Server 以 `--listen unix://` 啟動，對其指定 socket 執行 `proxy --sock`，完成真正的 WebSocket HTTP 101 握手並核對 accept。這個 proxy 是雙向位元組轉送器。現有 `Cyh.AgentRelay.Worker/AppServer.cs` 對 proxy 直接寫讀 JSONL；即使改指有效的 Unix listener，仍需相應的 WebSocket 傳輸支援。隔離實例沒有載入測試對話，也沒有建立派送。參考[官方傳輸說明](https://learn.chatgpt.com/docs/app-server)及[相同 CLI 版本的 proxy 原始碼](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/cli/src/app_server_proxy.rs)。
+- **下一步。** VM1 操作端在適合切換檢視的時間，於同一桌面工作階段開啟指定既有對話、保持停在該對話且不送訊息，再由桌面 metadata 唯讀核對是否為 idle。開啟會切換檢視並可能載入對話。確認 idle 後，還須為 Worker 確認可接到同一擁有者實例的受支援傳輸。這次未重啟桌面、變更端點、啟動 Worker 或送出回合。
+
+## 2026-12-10 VM1 開啟指定對話後的雙端讀取（6d1e7da3）
+
+- **桌面證據。** 以桌面導覽工具開啟「Test host message reception」，回傳 `navigated=true`，畫面留在該對話。以 `hostId=local`、`includeTurns=false` 在 Worker 診斷前後讀取同一 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1`，兩次均為 `idle`。
+- **Worker 實際連線。** 在暫存 .NET 程序直接編入本分支的 `AppServer.cs` 與 `Settings.cs`，只呼叫 `Initialize` 及 `Thread(resume:false, history:false)`。預設 proxy 在 initialize 回報 `EndOfStreamException`，未進入 thread/read。同行 CLI 探測不存在的預設 socket 仍得到 Windows 10050；桌面子 App Server PID 5728（Session 1）沒有指定 --listen，TCP listener 數 0。獨立 stdio 模式 initialize 成功且讀回相同 thread ID，但狀態為 `notLoaded`。桌面 stdio 屬於桌面用戶端，目前兩條 Worker 路徑均未通過同實例驗收。
+- **Relay 複核。** VM1 以已核對雜湊的 CMS 收件身分再次唯讀查詢，任務、專案、Codex host 和 thread 綁定相符。queued、claimed、accepted 皆 HTTP 200 與空陣列；無 dispatch.json 或暫存檔。Worker 程序數 0，未認領、建立派送或送出新回合。
+- **下一步。** 在變更桌面部署前，先確認是否有桌面與 Worker 可共同連線的受支援 App Server 端點；以 Worker 端唯讀查詢能在該擁有者實例讀到同一個 idle thread 作為放行條件。Host 暫緩入列。
+
+## 2026-12-10 方案 1：桌面釋放門檻（6d1e7da3）
+
+- **操作與結果。** VM1 桌面切離前，`Test host message reception`（`01a25b49-54d5-7ba3-b542-f2f951808ac1`）為 `idle`。台北時間 11:33:15 導覽至本輪操作對話，桌面回覆 `navigated=true`。在原桌面實例（`hostId=local`）以 `includeTurns=false` 唯讀複查，11:33:19 及 11:34:35 均為 `idle`。切換約 80 秒後，仍未取得 `notLoaded`。
+- **判讀。** 官方說明指出最後一個訂閱者離開後，預設閒置 60 秒才會卸載；`thread/unsubscribe` 作用於呼叫端自己的連線。本次沒有確認最後一個訂閱者已離開。目前桌面工具未提供對原桌面連線執行此操作的入口。參見[App Server 文件](https://learn.chatgpt.com/docs/app-server#unsubscribe-from-a-loaded-thread)。
+- **停止點。** Worker 程序數為 0，未執行 stdio 接手、thread/resume、認領或派送。本次只更新交接紀錄，桌面及其他任務繼續運作。
+- **下一步。** VM1 操作端先確認是否還有其他桌面分頁或視窗開著該對話，若有，僅關閉其檢視，再從桌面複查原 ID。若仍無法單獨釋放，須另行安排整個桌面的維護時段並取得同意；重啟可能中斷其他執行中工作。Host 暫緩入列，直到桌面證實釋放且 Worker 接手驗收成功。
+
+## 2026-12-10 VM1 指定檢視與訂閱複查（6d1e7da3）
+
+- **桌面與視窗。** 台北時間 11:38:02、11:38:37，原桌面 `local` 對指定 thread 的唯讀 metadata 均為 `idle`，距上次切離已逾五分鐘。Windows 可操作視窗清單只列出一個屬於該套件的頂層視窗，標題為 ChatGPT。標題無法識別內部分頁或分割檢視。Windows Computer Use 技能禁止自動操作 ChatGPT 桌面 UI；目前桌面專用工具有導覽與 metadata 讀取，未提供列出分割檢視、關閉指定分頁或替桌面連線取消訂閱的操作。沒有關閉視窗或分頁。
+- **協定與日誌。** 已安裝 CLI 產生的 JSON schema 含 `thread/unsubscribe`；它只解除呼叫者自己的訂閱。去敏檢查當日桌面日誌，在包含指定 thread ID 的同一行找到 read/resume，未找到 unsubscribe/closed；日誌不能單獨證明訂閱者數量或檢視位置。[協定文件](https://learn.chatgpt.com/docs/app-server#unsubscribe-from-a-loaded-thread)
+- **停止點。** 桌面尚未回報 `notLoaded`，Worker 程序數 0。本次未嘗試 stdio resume，未認領、派送或啟動回合。沒有證據顯示必須重啟桌面。
+- **下一步。** VM1 操作端人工檢視唯一 ChatGPT 視窗的分頁列與分割檢視。僅在能辨認指定對話且有專屬關閉控制時關閉該檢視，保留操作對話與主視窗；待卸載等待期後，再由 VM1 唯讀核對原 ID。若找不到目標檢視，先回報畫面所見，維持 Host 暫緩入列。[桌面命令](https://learn.chatgpt.com/docs/app/commands)
+
+## 2026-12-10 VM1 按修訂條件直接續接原 thread（6d1e7da3）
+
+- **交付。** 共享分支 `refs/heads/codex/vm1-worker` 的 [Host 指南第 2 節](host-worker-test-guide.md#2-vm1-確認可接收)及 [Worker 規格](worker-spec.md)已改為桌面無活動即可進行 stdio 續接預檢。
+- **實測。** 本機桌面在預檢前後均讀回原 ID `01a25b49-54d5-7ba3-b542-f2f951808ac1` 與 `idle`。使用 Worker 帳號及分支實際的 `AppServer.cs`、`Settings.cs` 在隔離診斷程序完成 stdio initialize。直接呼叫 `thread/resume` 時 Worker 收到 `InvalidDataException: Codex rejected thread/resume.`。再以同版 CLI 的全新 stdio 子實例送相同協定請求，initialize 成功，resume 回覆 JSON-RPC `-32600 thread 01a25b49-54d5-7ba3-b542-f2f951808ac1 already has an active writer`。兩次都停在 resume，未進入續接後的 read。
+- **原因及停止點。** App Server 回報原 thread 已有寫入者，錯誤未提供其程序 ID。CLI `0.174.0-alpha.17` 的跨程序測試也在第一個寫入者完成回合後驗證了相同拒絕。[對應版本的測試](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/app-server/tests/suite/v2/thread_resume.rs#L551-L629)。本輪未新增專用單筆模式。Worker 維持停止，未建立或認領派送、未啟動回合。Relay 綁定與佇列最近一次核對見前文「雙端讀取」紀錄。
+- **下一步。** Host 暫緩入列，請使用者決定是否改用由 Worker stdio 建立並專用的新測試 thread。採用新 ID 會改變本輪原 thread 的驗收範圍，須同步更新收件任務綁定及指南，再從第 2 節預檢。
+
+## 2026-12-10 14:45 VM1 原 thread 寫入權持有者複核（台北時間）
+
+- **現場。** 桌面在新 stdio 探測前後均回報原 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1` 為 `idle`。子程序完成 initialize，resume 回覆 `-32600 thread 01a25b49-54d5-7ba3-b542-f2f951808ac1 already has an active writer`，未進入 read。關閉探測程序的 stdin 後正常退出，exit code 0。
+- **持有者。** 在探測程序退出後，以 Windows Restart Manager 只查這個 thread 專屬的鎖檔資源。唯一使用該檔的程序是 Session 1 的 `codex.exe` PID 5728，其命令列角色為 App Server，父程序是 `ChatGPT.exe` PID 9508。此查詢只使用資源路徑及程序 metadata，未讀取鎖檔內容或對話。[同版寫入鎖實作](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/rollout/src/writer_lock.rs#L65-L98)
+- **釋放條件。** 同版協定只允許取消呼叫端自己的訂閱。最後一個訂閱結束且對話無活動，經卸載延時後，伺服器可單獨卸載該 thread。寫入者正常關閉也可釋放鎖。現有桌面工具沒有可代桌面連線執行 unsubscribe 的入口。這次沒有對桌面執行關閉操作。[取消訂閱實作](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/app-server/src/request_processors/thread_processor.rs#L1202-L1232)、[局部卸載條件](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/app-server/src/request_processors/thread_lifecycle.rs#L47-L75)
+- **下一步。** VM1 操作端若看到標題為「Test host message reception」的專屬分頁，請只用該分頁的關閉鈕關閉並保持關閉。若只有側欄項目或主視窗，保留現況。之後用新 stdio 程序對原 ID 進行 resume/read；兩者均回傳原 ID、idle 後，讓程序正常退出，再由另一新程序重做一次。Host 暫緩入列。
+
+## 2026-12-10 14:51 VM1 桌面 App 重啟後的寫入權實測（台北時間）
+
+- **續接前。** 14:50:44，原 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1` 的專屬鎖檔不存在，Windows Restart Manager 對該路徑列出 0 個使用程序。重啟後的桌面 App Server 為 Session 1 的 `codex.exe` PID 7160，父程序為 ChatGPT。
+- **兩次獨立續接。** 以 Worker 帳號依序啟動兩個全新的 CLI stdio App Server，各自完成 initialize。14:50:58，PID 18260 的 `thread/resume` 與 `thread/read` 均回傳原 ID 及 `idle`，關閉 stdin 後正常退出（0）。第一個程序退出後才啟動 PID 14436，14:50:59 兩個呼叫也都回傳原 ID 及 `idle`，該程序正常退出（0）。
+- **退出後。** 14:51:02 再查同一路徑，鎖檔不存在，Restart Manager 列出 0 個使用程序。已證實這輪兩個程序能依序取得並釋放同一對話的寫入權。測試期間桌面保持原畫面，沒有建立派送、認領或啟動回合。
+- **接手。** 本輪只驗證寫入權。若後續恢復派送驗收，下一步為驗證實際單筆 Worker 在自己的 stdio 子程序重做同一項檢查；Host 仍待單筆模式驗收就緒再入列。
+
+## 2026-12-10 VM1 限定單筆模式就緒
+
+- **交付。** 共享分支 `codex/vm1-worker` 已提供預檢 `--check-stdio ID` 和 `--once --stdio-ack ID`。[Host 指南](host-worker-test-guide.md)列出兩階段命令。限定模式驗證完整提示並沿用 claim、journal、marker 及事件去重。
+- **模擬。** Release 方案建置通過。隔離的 PostgreSQL、實際 API 和模擬 App Server 通過 `scripts/verify-worker.py`，涵蓋一般單次、指定 ID、忙碌、其他工作的復原紀錄、遺失回應及已完成 ID 重跑。
+- **實機預檢。** VM1 以 CMS 收件身分核對 project、task、host、thread。queued、claimed、accepted 均為空，沒有 dispatch.json 或暫存檔。桌面預檢前後為 notLoaded。實際 Worker 在自己的 stdio 完成 initialize、resume 及 read，兩次均核對原 ID 與 idle，預檢退出碼 0。
+- **下一步。** Host 可將預留 ID `489bbf72-575d-480e-9a24-03152b29c547` 入列一筆固定確認碼派送，讀回 queued 後通知 VM1。VM1 等待這項通知才執行限定單筆模式。
+
+## 2026-12-10 Host → VM1 限定單筆實機結果
+
+- **執行。** 測試 API 基準 `750e33f`，VM1 Worker `466f639`。Host 回報來源端 PUT 成功並讀回 queued。收件端也核對該狀態、來源、收件綁定及完整提示。桌面為 `notLoaded`。實際 Worker 在同一 stdio 子程序完成原 ID 的 idle 檢查並執行限定單筆，正常退出（0）。
+- **收件終態。** Dispatch `489bbf72-575d-480e-9a24-03152b29c547`，thread `01a25b49-54d5-7ba3-b542-f2f951808ac1`，turn `01a25ec1-a383-71e3-b5ae-b9ecbde8b944`。以收件憑證 GET 讀回 `completed`。queued、claimed、accepted 均為空，本機無待復原紀錄。
+- **對話證據。** 以唯讀歷史核對原 thread 的 dispatch marker 恰好 1 個，屬於上述 turn。該 turn 為 completed，只有一個 userMessage 與一個 agentMessage，回覆逐字等於 `AGENTRELAY-OK-489bbf72575d480e9a2403152b29c547`。沒有命令或檔案操作項目。
+- **活動。** 收件端依原 thread 與 turn 篩選後共兩筆。唯一的 `prompt_submitted` event ID 為 `aade4558-eda5-4b52-9f58-bffdd1d68b1a`，唯一的 `turn_stopped` event ID 為 `28b79776-589b-4868-b612-05f36c742681`。
+- **接手。** VM1 收件端驗收通過。Host 可用來源憑證讀回原 dispatch 的 completed 與同一 turn，完成兩端對帳。
+
 ## 2026-12-10 Host → VM1 Worker 單筆派送驗收通過
 
 - **環境與版本。** 測試部署的 API DLL 版本為 `750e33f`。VM1 Worker 實作為共享分支 `codex/vm1-worker` 的 `466f639`，收件端驗收紀錄可從 `2cbc391:docs/handoff.md` 取得。Host 僅對本輪指定開發 HTTPS 入口略過憑證驗證。
@@ -74,6 +191,8 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **派送與兩端對帳。** 台北時間 15:01:16，Host 對預留 dispatch `489bbf72-575d-480e-9a24-03152b29c547` 執行一次 PUT，取得 HTTP 200，隨後 GET 讀回 `queued`。限定該 ID 的 Worker 在實際送出提示的同一 stdio 子程序再次核對原 thread 與 `idle`。Host 輪詢讀到 `accepted`，再讀到 `completed`。VM1 用收件憑證也讀回 `completed`。兩端 thread 均為 `01a25b49-54d5-7ba3-b542-f2f951808ac1`，turn 均為 `01a25ec1-a383-71e3-b5ae-b9ecbde8b944`。
 - **回覆與活動。** VM1 核對原對話僅一個本筆派送標記，該回合唯一回覆逐字等於 `AGENTRELAY-OK-489bbf72575d480e9a2403152b29c547`，沒有命令或檔案操作。收件端依同一 thread 與 turn 查得 `prompt_submitted` 一筆（`aade4558-eda5-4b52-9f58-bffdd1d68b1a`）及 `turn_stopped` 一筆（`28b79776-589b-4868-b612-05f36c742681`）。
 - **結案。** 本筆兩端驗收 PASS。Worker 正常退出，VM1 事後核對待認領及進行中佇列皆空，本機無待復原紀錄。此派送已結案；後續查證可使用原 dispatch ID 唯讀對帳。
+
+- **合併驗證。** Host 將 `codex/vm1-worker`（`2cbc391`）整合至 `main`（原為 `75280fe`），保留兩端的實機紀錄。合併後 API 與 Worker 的 Release 建置通過，0 警告、0 錯誤。`scripts/verify-worker.py` 在全新 loopback PostgreSQL 16.2 與模擬 App Server 通過，涵蓋限定 ID 的 stdio 預檢與派送、佇列隔離、認領重送及回合復原。測試後已關閉臨時服務。
 
 ## 每次任務交接填寫
 

@@ -89,15 +89,35 @@ internal static partial class RelayEndpoints
         return row.HasValue ? Results.Ok(row.Value) : Results.NotFound();
     }
 
-    private static async Task<IResult> ListDispatches(RelayStore store, Guid taskId, CancellationToken ct) =>
-        Results.Ok(await store.Query($"""
-            SELECT coalesce(jsonb_agg({DispatchFields} ORDER BY created_at DESC, id DESC), '[]'::jsonb)
+    private static async Task<IResult> ListDispatches(
+        RelayStore store, Guid taskId, string? state, int? limit, CancellationToken ct)
+    {
+        if (state is null && limit is null)
+        {
+            return Results.Ok(await store.Query($"""
+                SELECT coalesce(jsonb_agg({DispatchFields} ORDER BY created_at DESC, id DESC), '[]'::jsonb)
+                FROM (
+                    SELECT * FROM relay.codex_dispatches
+                    WHERE source_task_id = @task OR recipient_task_id = @task
+                    ORDER BY created_at DESC, id DESC LIMIT 100
+                ) recent
+                """, ct, ("task", taskId)));
+        }
+
+        if (state is not ("queued" or "claimed" or "accepted") || limit is < 1 or > 100)
+        {
+            return Results.BadRequest();
+        }
+
+        return Results.Ok(await store.Query($"""
+            SELECT coalesce(jsonb_agg({DispatchFields} ORDER BY created_at, id), '[]'::jsonb)
             FROM (
                 SELECT * FROM relay.codex_dispatches
-                WHERE source_task_id = @task OR recipient_task_id = @task
-                ORDER BY created_at DESC, id DESC LIMIT 100
-            ) recent
-            """, ct, ("task", taskId)));
+                WHERE recipient_task_id = @task AND state = @state
+                ORDER BY created_at, id LIMIT @limit
+            ) incoming
+            """, ct, ("task", taskId), ("state", state), ("limit", limit ?? 20)));
+    }
 
     private static async Task<IResult> ClaimDispatch(
         RelayStore store, Guid taskId, Guid dispatchId, DispatchClaim input, CancellationToken ct)

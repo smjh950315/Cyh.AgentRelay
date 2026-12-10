@@ -16,7 +16,7 @@
 | 本機 Codex | 設定可執行檔路徑。以擁有目標對話的 Windows 使用者及其 Codex 資料目錄執行，沿用其 Codex 登入和核准設定。 |
 | 執行選項 | 設定輪詢間隔、API 請求逾時、App Server 啟動逾時與可取消的 turn 等待時間。啟動時記錄非敏感的目標設定。 |
 
-Worker 透過 API 取得工作與更新狀態，VM 端只需要 API 憑證及本機 Codex 登入。避免在設定檔範例、命令列、日誌、派送提示或本機復原紀錄中寫入秘密。保留 API TLS 驗證，拒絕會讓認證標頭轉送到其他位址的重新導向。啟動 Codex 子程序時，移除 Relay 憑證環境變數，保留本機 Codex 執行所需的環境。
+Worker 透過 API 取得工作與更新狀態，VM 端只需要 API 憑證及本機 Codex 登入。避免在設定檔範例、命令列、日誌、派送提示或本機復原紀錄中寫入秘密。預設驗證 Relay API 的 TLS 憑證；開發環境可用 Worker 的本機設定對指定 API 位址略過憑證驗證。拒絕會讓認證標頭轉送到其他位址的重新導向。啟動 Codex 子程序時，移除 Relay 憑證環境變數，保留本機 Codex 執行所需的環境。
 
 ## 工作發現與派送契約
 
@@ -27,6 +27,10 @@ Worker 透過 API 取得工作與更新狀態，VM 端只需要 API 憑證及本
 3. 以 `thread/resume` 重新確認回傳的 thread ID 及閒置狀態。若目標在認領後轉為忙碌，保存認領並等待再次確認閒置。只允許在核對成功後使用 `turn/start`，訊息帶有 `[AgentRelay dispatch <UUID>]` 標記。沿用現有 thread 的工作目錄與權限。 [Codex App Server](https://learn.chatgpt.com/docs/app-server)
 4. 從 App Server 的回覆取得 turn ID 後回報 `accepted`。等待相同 thread 與 turn 的終止通知，或從該 thread 的歷史查到對應終止狀態。成功回報 `completed`，Codex 明確失敗或中斷回報 `failed`。超時、認可待補、無法確認結果或連線中斷時依復原規則處理。
 5. 對 Worker 送出的回合，使用既有活動端點回報 `prompt_submitted`，並在終止後回報 `turn_stopped` 或 `turn_interrupted`。事件只帶 thread、turn 與事件類型。保存並重用事件 ID，讓重送同一個 HTTP 請求具備冪等性。手動開始的回合由 hooks 另行報告。首輪驗收只讓 Worker 負責其派送回合的報告，避免同一事件經兩條管道重複計入。活動與派送完成均獨立於 Relay 任務生命週期。
+
+### 專用對話的單筆 stdio 確認碼驗收
+
+僅在明確選用單筆驗收、已確認桌面無活動且各操作端同意本輪只有 Worker 輸入時，允許桌面保持載入。前景 Worker 在自己的 stdio 子程序執行 `thread/resume → thread/read`，兩次皆須核對原 ID 與 idle。預檢結果僅供回報就緒；實際執行的程序須重新核對，並在同一連線確認閒置後送出指定派送。此模式限於 Host 通知的單一 dispatch ID 與指南的固定確認碼提示；沿用任務綁定、認領、日誌及不確定送出後的對帳規則。
 
 ## 中斷與復原
 

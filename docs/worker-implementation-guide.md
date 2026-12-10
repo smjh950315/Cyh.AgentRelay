@@ -26,6 +26,38 @@ codex --version
 
 建置驗證使用 `dotnet build Cyh.AgentRelay.slnx -c Release --nologo`。如果使用新的 API 端點驗證 Worker，先讓測試 API 執行對應程式版本。Host 的 `127.0.0.1` API 對 VM1 不可直接使用，使用已設定且由 VM1 可到達的 HTTPS 測試 URL。
 
+### 前景執行方式
+
+Worker 的 `appsettings.json` 預設將 `Relay:BypassCertificateValidation` 設為 `false`。若測試 API 使用開發憑證，在 Worker 內容根目錄的 `appsettings.local.json` 設定下列內容後重新啟動。以 `dotnet run --project Cyh.AgentRelay.Worker` 執行時，本機檔放在該專案目錄。直接啟動 DLL 時，使用程序工作目錄。本機檔排除於 Git、建置與發佈輸出。設為 `true` 時，Worker 會接受所設定 Relay HTTPS 位址提供的憑證，包括名稱、期限或信任鏈驗證失敗的憑證。
+
+```json
+{
+  "Relay": {
+    "BypassCertificateValidation": true
+  }
+}
+```
+
+先建置 Release，並由目前 VM 使用者的環境提供 [Stage 2 設定](stage-two.md#活動回報) 中的六個 `RELAY_` 變數。Worker 會讀回 Relay 任務綁定，再核對本機對話。預設使用 `codex app-server proxy` 連到已載入目標對話的本機 App Server。若需指定其已知控制 socket，設定 `RELAY_CODEX_SOCKET` 為本機絕對路徑。獨立 JSONL 程序可設 `RELAY_CODEX_TRANSPORT=stdio`。若唯讀查詢得到 `notLoaded` 或 `active`，派送會留在佇列。使用 proxy 時，請確認目標 App Server 的 hooks 設定讓 Worker 負責這次派送的活動紀錄。
+
+```powershell
+dotnet run --project Cyh.AgentRelay.Worker -c Release --no-build -- --once
+```
+
+省略 `--once` 會持續輪詢，Ctrl+C 可停止。單次模式在佇列為空或等待閒置時也會正常結束；請以 Relay 的派送狀態確認有無送出。可用 `RELAY_CODEX_EXECUTABLE` 指定 Codex 執行檔。`RELAY_POLL_SECONDS`、`RELAY_HTTP_TIMEOUT_SECONDS`、`RELAY_APP_TIMEOUT_SECONDS`、`RELAY_TURN_TIMEOUT_SECONDS` 預設分別為 10、15、30、300 秒。
+
+復原紀錄預設在 VM 使用者的 `%LOCALAPPDATA%/Cyh.AgentRelay/Worker/<taskId>/dispatch.json`，可用 `RELAY_STATE_DIR` 指定同一使用者的本機專屬目錄。重啟時沿用相同設定和目錄。伺服器有認領、但缺少本機紀錄時，前景輸出會列出待人工核對的 dispatch ID；操作人員可查閱該對話的派送標記。收件任務可透過 `GET /dispatches?state=queued&limit=20` 查最早的工作，改用 `claimed` 或 `accepted` 可查仍在處理的紀錄。三種查詢均支援 1 至 100 筆。
+
+### 模擬驗收入口
+
+在套用 001、002 遷移的隔離測試資料庫，用尚未登記的三組 fixture 裝置身分啟動本版 loopback API。依 [Stage 2 設定](stage-two.md#部署與驗證) 為腳本提供三組測試 token，然後在已建置 Release 的 checkout 執行：
+
+```powershell
+python3.12 scripts/verify-worker.py http://127.0.0.1:5199
+```
+
+腳本會建立測試任務、超過 100 筆派送和暫存目錄，以模擬 App Server 取代真實 Codex，並透過本機 HTTP 代理重現認領及結果已寫入、但 Worker 未取得成功回應的情況。與 `verify-stage2.py` 分別使用全新 fixture 裝置身分或資料庫。
+
 ## 3. 執行首輪實機測試
 
 1. 使用連到 `codex_dev` 的測試 API，登記或選取已允許測試的來源和接收任務。接收任務的 Codex ID 必須對應 VM1 的指定既有對話。使用獨立測試身分，以免和現有 fixture 衝突。若需直接操作 .local profile 指向的資料庫，先確認角色只可操作該目標資料庫。
