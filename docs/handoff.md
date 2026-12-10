@@ -135,6 +135,13 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **原因及停止點。** App Server 回報原 thread 已有寫入者，錯誤未提供其程序 ID。CLI `0.174.0-alpha.17` 的跨程序測試也在第一個寫入者完成回合後驗證了相同拒絕。[對應版本的測試](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/app-server/tests/suite/v2/thread_resume.rs#L551-L629)。本輪未新增專用單筆模式。Worker 維持停止，未建立或認領派送、未啟動回合。Relay 綁定與佇列最近一次核對見前文「雙端讀取」紀錄。
 - **下一步。** Host 暫緩入列，請使用者決定是否改用由 Worker stdio 建立並專用的新測試 thread。採用新 ID 會改變本輪原 thread 的驗收範圍，須同步更新收件任務綁定及指南，再從第 2 節預檢。
 
+## 2026-12-10 14:45 VM1 原 thread 寫入權持有者複核（台北時間）
+
+- **現場。** 桌面在新 stdio 探測前後均回報原 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1` 為 `idle`。子程序完成 initialize，resume 回覆 `-32600 thread 01a25b49-54d5-7ba3-b542-f2f951808ac1 already has an active writer`，未進入 read。關閉探測程序的 stdin 後正常退出，exit code 0。
+- **持有者。** 在探測程序退出後，以 Windows Restart Manager 只查這個 thread 專屬的鎖檔資源。唯一使用該檔的程序是 Session 1 的 `codex.exe` PID 5728，其命令列角色為 App Server，父程序是 `ChatGPT.exe` PID 9508。此查詢只使用資源路徑及程序 metadata，未讀取鎖檔內容或對話。[同版寫入鎖實作](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/rollout/src/writer_lock.rs#L65-L98)
+- **釋放條件。** 同版協定只允許取消呼叫端自己的訂閱。最後一個訂閱結束且對話無活動，經卸載延時後，伺服器可單獨卸載該 thread。寫入者正常關閉也可釋放鎖。現有桌面工具沒有可代桌面連線執行 unsubscribe 的入口。這次沒有對桌面執行關閉操作。[取消訂閱實作](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/app-server/src/request_processors/thread_processor.rs#L1202-L1232)、[局部卸載條件](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/app-server/src/request_processors/thread_lifecycle.rs#L47-L75)
+- **下一步。** VM1 操作端若看到標題為「Test host message reception」的專屬分頁，請只用該分頁的關閉鈕關閉並保持關閉。若只有側欄項目或主視窗，保留現況。之後用新 stdio 程序對原 ID 進行 resume/read；兩者均回傳原 ID、idle 後，讓程序正常退出，再由另一新程序重做一次。Host 暫緩入列。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
