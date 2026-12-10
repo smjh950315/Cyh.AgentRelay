@@ -15,14 +15,129 @@ git log -1 --oneline refs/heads/codex/vm1-worker
 
 確認測試服務指向 `codex_dev`，已套用 [001](../database/001_initial.sql) 與 [002](../database/002_codex_activity_and_dispatch.sql)。從共享 checkout 的根目錄執行本節。若 Host 工作階段尚未設定 `RELAY_API_URL`，下方指令會從使用者放在根目錄的 `dev_env.txt` 讀取單行基底網址。使用獨立 checkout 時，可先從共享 checkout 的該檔載入網址。Host 若與 API 在同一台機器，可用**實際設定的 loopback 上游位址**。僅在 VM1 啟用的 Worker 本機憑證設定不會套用到 Host PowerShell。
 
-準備同一 Relay 專案中的兩個測試任務。優先沿用已登記且持有憑證的測試身分。如需新任務，由各裝置依[第一階段 API 契約](stage-one.md#api-契約)登記自己的 checkout 與任務，共用同一 project ID。各裝置從自己的執行環境載入 token。
+### 1.1 首次驗收：Host 建立兩個測試身分
 
-| 執行端 | 本次要載入的環境變數 |
-| --- | --- |
-| Host | `RELAY_API_URL`（含路徑前綴的基底網址）、`RELAY_DEVICE_TOKEN`、`RELAY_TASK_ID`、`RELAY_TASK_TOKEN` 指向來源任務；`RELAY_RECIPIENT_TASK_ID` 指向 VM1 的收件任務。 |
-| VM1 | `RELAY_API_URL`、`RELAY_DEVICE_TOKEN`、`RELAY_TASK_ID`、`RELAY_TASK_TOKEN` 使用收件端設定。`RELAY_CODEX_HOST_ID` 使用收件任務實際登記值，`RELAY_CODEX_THREAD_ID` 為 `01a25b49-54d5-7ba3-b542-f2f951808ac1`。 |
+Host 可在有權設定的**測試 API** 建立一組來源與收件任務。API 用服務端設定 `Relay:DeviceTokens` 辨識裝置；裝置登記端點本身也需要有效的 bearer token。下面先產生四個各自獨立的 token（每個 32 bytes，無填充 Base64URL），再把兩個裝置 token 加到服務端。兩個 task ID 由 Host 產生，API 在登記成功時回傳相同 ID。
 
-Host 的裝置 token、來源任務 ID 與來源任務 token 從該環境的測試身分設定載入。收件任務 ID 取自 VM1 的 Relay 任務登記；Codex thread ID 與 Relay 任務 ID 是兩個不同欄位。若設定位置未知，請回報缺少的變數名稱，並向操作人員索取設定位置。
+在 **Windows Host、同一個 Windows 帳號** 下依序執行。第一段將本輪 UUID 與 token 以 Windows DPAPI 加密存在 Host 的 `%LOCALAPPDATA%/Cyh.AgentRelay/HostAcceptance/session.dpapi`。換 PowerShell 工作階段時重跑本段載入原值。此檔留在 Host，VM1 只需要自己的六個設定。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+function New-RelayToken {
+    $bytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+}
+function New-TestIdentity([string]$role, [string]$run) {
+    @{
+        deviceId = "test_${role}_$run"; deviceToken = New-RelayToken
+        taskId = [guid]::NewGuid().ToString(); taskToken = New-RelayToken
+        checkoutId = [guid]::NewGuid().ToString(); instanceId = [guid]::NewGuid().ToString()
+    }
+}
+$stateDir = Join-Path $env:LOCALAPPDATA 'Cyh.AgentRelay/HostAcceptance'
+$null = [IO.Directory]::CreateDirectory($stateDir)
+$stateFile = Join-Path $stateDir 'session.dpapi'
+if (!(Test-Path -LiteralPath $stateFile)) {
+    $run = [guid]::NewGuid().ToString('N')
+    $new = @{
+        projectId = [guid]::NewGuid().ToString(); physicalId = [guid]::NewGuid().ToString()
+        source = New-TestIdentity 'host' $run; recipient = New-TestIdentity 'vm1' $run
+        dispatchId = [guid]::NewGuid().ToString()
+    }
+    $sealed = ConvertFrom-SecureString (ConvertTo-SecureString ($new | ConvertTo-Json -Depth 4 -Compress) -AsPlainText -Force)
+    $tmp = "$stateFile.$run.tmp"
+    [IO.File]::WriteAllText($tmp, $sealed)
+    [IO.File]::Move($tmp, $stateFile)
+}
+$secure = ConvertTo-SecureString ([IO.File]::ReadAllText($stateFile))
+$session = ([Net.NetworkCredential]::new('', $secure).Password | ConvertFrom-Json)
+$deviceSettings = @{}
+foreach ($identity in $session.source, $session.recipient) {
+    $name = "Relay__DeviceTokens__$($identity.deviceId)"
+    $deviceSettings[$name] = $identity.deviceToken
+    [Environment]::SetEnvironmentVariable($name, $identity.deviceToken, 'Process')
+}
+```
+
+**讓測試 API 載入裝置身分。** 對由 Host 手動啟動的測試 API，在已執行上段的 PowerShell 中用原本的啟動命令與設定重新啟動，維持原有 `codex_dev` 連線、NGINX 上游埠與 PathBase。若 API 是服務或容器，由 Host 用該部署既有的機密設定機制，把 `$deviceSettings` 中的兩個新增鍵值加入該服務，再重新啟動測試實例。保留原裝置設定。單純在用戶端設定程序變數不會更新已在運作的 API。若 Host 沒有該部署的設定權，請部署管理者完成這一步。請勿輸出 `$session`、`$deviceSettings` 或把值寫入共享 checkout。
+
+### 1.2 Host 依裝置身分登記並讀回任務
+
+若 Host 上的開發憑證無法通過驗證，將本工作階段的 `RELAY_API_URL` 設為本機 NGINX 設定中實際對應此測試 API 的 loopback 上游與路徑前綴。VM1 對外網址仍取自 `dev_env.txt` 或 `RELAY_VM1_API_URL`。
+
+在可用的 Host PowerShell 工作階段載入上段，再執行下段。Host 對兩個測試裝置各使用自己的 bearer token。兩個 checkout 在本次範例均登記為共享的 Cyh.AgentRelay 目錄，共用 physical ID；VM1 的指定 thread 曾以唯讀查詢確認使用此 UNC。若實際改用獨立目錄，請在首次登記前改用相應路徑及獨立的 physical ID。
+
+```powershell
+$publicUrl = $env:RELAY_VM1_API_URL
+if (!$publicUrl -and (Test-Path -LiteralPath './dev_env.txt' -PathType Leaf)) {
+    $publicUrl = (Get-Content -LiteralPath './dev_env.txt' -Raw).Trim()
+}
+if (!$publicUrl -and $env:RELAY_API_URL -like 'https://*') { $publicUrl = $env:RELAY_API_URL }
+$workerBase = [uri]$publicUrl
+if (!$workerBase.IsAbsoluteUri -or $workerBase.Scheme -ne 'https' -or $workerBase.UserInfo -or
+    $workerBase.Query -or $workerBase.Fragment) { throw '請指定 VM1 可達的 HTTPS 基底網址 RELAY_VM1_API_URL' }
+if (!$env:RELAY_API_URL) { $env:RELAY_API_URL = $publicUrl }
+$base = [uri]$env:RELAY_API_URL
+if (!$base.IsAbsoluteUri -or !($base.Scheme -eq 'https' -or ($base.Scheme -eq 'http' -and $base.IsLoopback)) -or
+    $base.UserInfo -or $base.Query -or $base.Fragment) { throw '請核對 Host 測試 API 網址' }
+$api = $base.AbsoluteUri.TrimEnd('/') + '/api/v1'
+$sharedPath = '\\chenserver\lfs\Codex_Env_Win\Cyh.AgentRelay'
+$vmHostId = 'WIN11-VM1'
+$threadId = '01a25b49-54d5-7ba3-b542-f2f951808ac1'
+function Register-RelayResource($path, $headers, $body) {
+    Invoke-RestMethod "$api/$path" -Method Put -Headers $headers -MaximumRedirection 0 `
+        -ContentType 'application/json; charset=utf-8' -Body ($body | ConvertTo-Json -Depth 4 -Compress)
+}
+foreach ($role in 'source','recipient') {
+    $identity = $session.$role
+    $headers = @{ Authorization = "Bearer $($identity.deviceToken)" }
+    $device = Register-RelayResource 'devices/me' $headers @{
+        version = 1; instanceId = $identity.instanceId; displayName = "Worker acceptance $role"
+    }
+    if ($device.id -ne $identity.deviceId) { throw "裝置綁定錯誤：$role" }
+    $projectPath = "projects/$($session.projectId)"
+    if ($role -eq 'source') {
+        $null = Register-RelayResource $projectPath $headers @{ name = 'Host to VM1 worker acceptance' }
+    }
+    $checkout = Register-RelayResource "$projectPath/checkouts/$($identity.checkoutId)" $headers @{
+        version = 1; physicalId = $session.physicalId; path = $sharedPath
+    }
+    $body = @{
+        checkoutId = $checkout.id; taskToken = $identity.taskToken
+        title = "Worker acceptance $role"; goal = 'Verify one acknowledgement-only turn'
+    }
+    if ($role -eq 'recipient') { $body.codexHostId = $vmHostId; $body.codexThreadId = $threadId }
+    $path = "tasks/$($identity.taskId)"
+    $created = Register-RelayResource $path $headers $body
+    $headers['X-Relay-Task-Token'] = $identity.taskToken
+    $saved = Invoke-RestMethod "$api/$path" -Headers $headers -MaximumRedirection 0
+    if ($created.id -ne $identity.taskId -or $saved.id -ne $created.id -or
+        $saved.projectId -ne $session.projectId -or $saved.deviceId -ne $identity.deviceId -or
+        $saved.checkoutId -ne $identity.checkoutId) { throw "任務登記核對失敗：$role" }
+    if ($role -eq 'recipient' -and ($saved.codexHostId -ne $vmHostId -or $saved.codexThreadId -ne $threadId)) {
+        throw '收件任務的 Codex 綁定不符'
+    }
+    $saved | Select-Object id, projectId, deviceId, checkoutId, codexHostId, codexThreadId
+}
+$env:RELAY_DEVICE_TOKEN = $session.source.deviceToken
+$env:RELAY_TASK_TOKEN = $session.source.taskToken
+$env:RELAY_TASK_ID = $session.source.taskId
+$env:RELAY_RECIPIENT_TASK_ID = $session.recipient.taskId
+$env:RELAY_TEST_DISPATCH_ID = $session.dispatchId
+$vm1Settings = @{
+    RELAY_API_URL = $publicUrl
+    RELAY_DEVICE_TOKEN = $session.recipient.deviceToken; RELAY_TASK_TOKEN = $session.recipient.taskToken
+    RELAY_TASK_ID = $session.recipient.taskId; RELAY_CODEX_HOST_ID = $vmHostId; RELAY_CODEX_THREAD_ID = $threadId
+}
+```
+
+透過雙方已授權的機密交付管道，將 `$vm1Settings` 這六個鍵值載入 VM1 Worker 的工作階段。公開回報可列出兩個 task ID 與 project ID。HTTP 401 表示應檢查**實際接收請求的 API 實例**是否載入本輪相符的裝置設定；409 時請核對原登記資料。中途失敗或開新視窗時，重跑 1.1 載入同一份 session，再重送 1.2 的相同 PUT。驗收結束、已留存結果後，可在測試 API 移除本輪兩個裝置鍵並重啟，依環境程序清理本輪的本機機密。
+
+### 1.3 用 Host 來源任務繼續驗收
+
+已完成 1.2 的 Host 可直接執行下段。若已有一組可用的測試任務，也可跳過 1.1、1.2，在 Host 工作階段載入來源裝置 token、來源 task ID 與 token、收件 task ID 及 API 網址後，從這裡開始。
 
 在同一個 Host PowerShell 工作階段依序執行。以下先讀來源任務與同專案任務索引，再用無效的 limit 確認部署版本會檢查佇列參數。舊版可能忽略參數而回傳 200。
 

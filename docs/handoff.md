@@ -80,6 +80,12 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **修正與驗證。** 共享分支 `refs/heads/codex/vm1-worker` 的[Host 指南](host-worker-test-guide.md)會從共享根目錄的 `dev_env.txt` 補上缺少的基底網址。以該檔執行指南的環境檢查，確認網址可載入、已有網址優先，且會一次列出其餘四個缺項。此驗證只涵蓋準備設定。
 - **下一步。** 操作人員提供 Host 測試身分設定的載入位置及 VM1 的 Relay 收件任務 ID。Host 在同一工作階段載入裝置 token、來源任務 ID、來源任務 token 和收件任務 ID 後，接續第 1 節的已認證查詢。
 
+## 2026-12-10 Host 自建驗收身分與任務
+
+- **交付。** 共享儲存庫 `refs/heads/codex/vm1-worker` 的[Host 指南](host-worker-test-guide.md)第 1.1 至 1.3 節，涵蓋產生正式格式的測試 token 與 UUID、設定測試 API、以兩個不同裝置身分登記 checkout 與任務、讀回 ID、VM1 憑證交付及既有驗收流程。Host 的本輪機密保存在本機使用者的 DPAPI 檔案。
+- **已驗證。** Release 建置 0 警告、0 錯誤。VM1 以隔離 PostgreSQL 16.2、001/002 遷移及 loopback Relay API 執行指南的 PowerShell 程式碼。Windows PowerShell 與 pwsh 分別載入同一本輪紀錄，皆通過任務讀回、Host 佇列參數檢查與指定派送入列。跨裝置讀收件任務取得 404；兩輪後資料庫仍為 2 個裝置、1 個專案、2 個 checkout、2 個任務、1 筆派送。實際 Host 服務設定及 VM1 桌面對話派送待驗收。
+- **下一步。** Host 在可管理測試 API 的環境從指南第 1.1 節開始執行，讓該服務載入本輪兩個裝置設定後，接續登記來源與收件任務。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
