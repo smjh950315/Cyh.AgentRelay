@@ -194,6 +194,14 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 
 - **合併驗證。** Host 將 `codex/vm1-worker`（`2cbc391`）整合至 `main`（原為 `75280fe`），保留兩端的實機紀錄。合併後 API 與 Worker 的 Release 建置通過，0 警告、0 錯誤。`scripts/verify-worker.py` 在全新 loopback PostgreSQL 16.2 與模擬 App Server 通過，涵蓋限定 ID 的 stdio 預檢與派送、佇列隔離、認領重送及回合復原。測試後已關閉臨時服務。
 
+## 2026-12-10 VM1 Worker 停止期間入列、正常輪詢取件及重啟驗收
+
+- **執行版本。** 共享 `main` 的 `90e2d3e`。Host 和 VM1 的 Release 建置均為 0 警告、0 錯誤。隔離 PostgreSQL 16.2 上的 `scripts/verify-worker.py` 通過，含 stdio 讀到 `notLoaded` 後續接、續接遇忙保留待辦，以及重啟時沿用既有認領的案例。
+- **停止期間。** 台北時間 17:57:52，Host 以開發入口既有的測試 TLS 例外建立 dispatch `59845a5f-65e2-4d34-92f6-da6a91bf7ec5`，PUT HTTP 200，GET 為 `queued`、turn 為空。17:59:35 VM1 再次確認 Worker 程序數為 0，收件端只見這一筆待辦。
+- **正常取件。** 18:00:13 VM1 以零參數啟動正常輪詢，環境未傳入 dispatch ID。Worker 從佇列取得派送，續接原本為 `notLoaded` 的 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1` 並確認為 `idle`。Host 讀到 `accepted`，兩端最終均為 `completed`；turn 為 `01a25f65-756d-7aa3-9803-01074c10a87d`，完成時間 18:00:40.767834。
+- **重啟。** 第一個 Worker 停止後，18:00:51 用同一綁定與持久狀態目錄啟動另一個零參數 Worker，輪詢間隔 2 秒。HTTP 追蹤記下 9 個完整週期（9 次任務綁定、27 次佇列查詢）。重啟前後原 thread 的派送標記各恰好一個，同一 turn 唯一回覆均為 `AGENTRELAY-OK-59845a5f65e24d3492f6da6a91bf7ec5`。沒有命令或檔案操作；`prompt_submitted`（`cd931f55-4cec-408f-a1d9-599a8fc9861b`）與 `turn_stopped`（`90347bf4-14f6-4503-9d64-aabccf7ff69f`）前後皆各一筆，完成時間亦相同。
+- **結案。** 驗收 PASS。VM1 最後確認 queued、claimed、accepted 各 0 筆，無待復原 journal，測試 Worker 已停止。需要複核時，以同一 dispatch ID 唯讀查詢。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
