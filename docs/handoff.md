@@ -68,6 +68,12 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **驗證。** Release 建置成功，0 警告、0 錯誤。自簽 HTTPS 測試中，預設設定拒絕憑證，本機覆寫後可送達 HTTP 請求；環境變數覆寫回 false 後再次拒絕。建置及發佈產物均僅包含預設設定。VM1 以前景 Worker 與隨機未登記的 token 連線至 Host 開發入口，取得 HTTP 401。
 - **下一步。** 在 VM1 載入已登記的測試任務綁定與裝置、任務 token，核對任務詳情與收件佇列。
 
+## 2026-12-10 Host 實機驗收指南
+
+- **交付。** 共享儲存庫分支 `refs/heads/codex/vm1-worker` 包含[Host 操作指南](host-worker-test-guide.md)。在共享 checkout 的其他分支可用 `git show refs/heads/codex/vm1-worker:docs/host-worker-test-guide.md` 直接讀取。
+- **已驗證。** 六段 PowerShell 均通過語法檢查。在模擬 HTTP 回應下核對了 Host 的版本檢查、舊 API 拒絕、單筆 PUT 及終止狀態輪詢。撰寫指南期間未在實機建立派送。
+- **下一步。** 由 Host 依指南第 1 節使用來源任務身分核對部署版本與同專案的收件任務，再依序執行至第 4 節並回填驗收結果。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
