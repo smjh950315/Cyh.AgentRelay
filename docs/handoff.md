@@ -128,6 +128,13 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **停止點。** 桌面尚未回報 `notLoaded`，Worker 程序數 0。本次未嘗試 stdio resume，未認領、派送或啟動回合。沒有證據顯示必須重啟桌面。
 - **下一步。** VM1 操作端人工檢視唯一 ChatGPT 視窗的分頁列與分割檢視。僅在能辨認指定對話且有專屬關閉控制時關閉該檢視，保留操作對話與主視窗；待卸載等待期後，再由 VM1 唯讀核對原 ID。若找不到目標檢視，先回報畫面所見，維持 Host 暫緩入列。[桌面命令](https://learn.chatgpt.com/docs/app/commands)
 
+## 2026-12-10 VM1 按修訂條件直接續接原 thread（6d1e7da3）
+
+- **交付。** 共享分支 `refs/heads/codex/vm1-worker` 的 [Host 指南第 2 節](host-worker-test-guide.md#2-vm1-確認可接收)及 [Worker 規格](worker-spec.md)已改為桌面無活動即可進行 stdio 續接預檢。
+- **實測。** 本機桌面在預檢前後均讀回原 ID `01a25b49-54d5-7ba3-b542-f2f951808ac1` 與 `idle`。使用 Worker 帳號及分支實際的 `AppServer.cs`、`Settings.cs` 在隔離診斷程序完成 stdio initialize。直接呼叫 `thread/resume` 時 Worker 收到 `InvalidDataException: Codex rejected thread/resume.`。再以同版 CLI 的全新 stdio 子實例送相同協定請求，initialize 成功，resume 回覆 JSON-RPC `-32600 thread 01a25b49-54d5-7ba3-b542-f2f951808ac1 already has an active writer`。兩次都停在 resume，未進入續接後的 read。
+- **原因及停止點。** App Server 回報原 thread 已有寫入者，錯誤未提供其程序 ID。CLI `0.174.0-alpha.17` 的跨程序測試也在第一個寫入者完成回合後驗證了相同拒絕。[對應版本的測試](https://github.com/openai/codex/blob/rust-v0.174.0-alpha.17/codex-rs/app-server/tests/suite/v2/thread_resume.rs#L551-L629)。本輪未新增專用單筆模式。Worker 維持停止，未建立或認領派送、未啟動回合。Relay 綁定與佇列最近一次核對見前文「雙端讀取」紀錄。
+- **下一步。** Host 暫緩入列，請使用者決定是否改用由 Worker stdio 建立並專用的新測試 thread。採用新 ID 會改變本輪原 thread 的驗收範圍，須同步更新收件任務綁定及指南，再從第 2 節預檢。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。

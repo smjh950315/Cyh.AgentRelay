@@ -28,6 +28,10 @@ Worker 透過 API 取得工作與更新狀態，VM 端只需要 API 憑證及本
 4. 從 App Server 的回覆取得 turn ID 後回報 `accepted`。等待相同 thread 與 turn 的終止通知，或從該 thread 的歷史查到對應終止狀態。成功回報 `completed`，Codex 明確失敗或中斷回報 `failed`。超時、認可待補、無法確認結果或連線中斷時依復原規則處理。
 5. 對 Worker 送出的回合，使用既有活動端點回報 `prompt_submitted`，並在終止後回報 `turn_stopped` 或 `turn_interrupted`。事件只帶 thread、turn 與事件類型。保存並重用事件 ID，讓重送同一個 HTTP 請求具備冪等性。手動開始的回合由 hooks 另行報告。首輪驗收只讓 Worker 負責其派送回合的報告，避免同一事件經兩條管道重複計入。活動與派送完成均獨立於 Relay 任務生命週期。
 
+### 專用對話的單筆 stdio 確認碼驗收
+
+僅在明確選用單筆驗收、已確認桌面無活動且各操作端同意本輪只有 Worker 輸入時，允許桌面保持載入。前景 Worker 在自己的 stdio 子程序執行 `thread/resume → thread/read`，兩次皆須核對原 ID 與 idle。預檢結果僅供回報就緒；實際執行的程序須重新核對，並在同一連線確認閒置後送出指定派送。此模式限於 Host 通知的單一 dispatch ID 與指南的固定確認碼提示；沿用任務綁定、認領、日誌及不確定送出後的對帳規則。
+
 ## 中斷與復原
 
 在 VM 使用者專屬的本機目錄保存一筆處理中的派送紀錄，至少包含 dispatch ID、claim ID、目標綁定、送出階段、已取得的 turn ID、活動事件 ID 及待回報的結果。用原子替換寫入紀錄，在送出外部請求前先記錄意圖。單一程式關閉後，新執行個體優先處理遺留紀錄，再讀取新派送。

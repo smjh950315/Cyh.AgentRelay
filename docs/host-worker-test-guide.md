@@ -175,9 +175,10 @@ try {
 
 ## 2. VM1 確認可接收
 
-請 VM1 操作端回覆「就緒」、收件任務 ID、project ID 與登記的 Codex host ID。VM1 用自己的任務憑證讀 `GET /api/v1/tasks/{收件任務 ID}`，比對 project 與 thread；再查該任務的 `/codex/dispatches?state=queued&limit=1`。本次使用佇列為空、無待復原紀錄的測試任務，讓單次模式取到預期的工作。如有前次未完成派送，先以原 dispatch ID 對帳。
-
-VM1 使用擁有該對話的本機 App Server，唯讀 `thread/read` 須回報同一 thread 且為 `idle`。先前在獨立 stdio 讀到 `notLoaded`，預設 proxy 曾回報 socket 錯誤 10050。若仍遇到這兩種情形，記錄並停在本步，由 VM1 確認桌面對話與 socket。讓 Worker 維持停止，直到 Host 讀到本次派送為 `queued`。VM1 的 Relay 活動回報由 Worker 負責，避免對同一回合同時啟用 Relay hooks。[VM1 前景執行方式](worker-implementation-guide.md#前景執行方式)
+1. Host 與桌面操作端保留指定測試對話給本輪 Worker，只有 Worker 會在驗收時送出確認碼提示。VM1 在桌面唯讀核對原 thread，狀態可為 `idle` 或 `notLoaded`。遇到執行中、待核准或未知狀態即暫停。
+2. 使用 Worker 帳號及其實際 stdio 連線程式，在同一子實例執行 `initialize → thread/resume → thread/read`。resume 與 read 都須回傳指定 ID 與 `idle`。預檢全程不啟動回合。桌面可以維持載入。若 resume 回報 `-32600 … already has an active writer`，記錄錯誤並停止，Host 暫緩入列。
+3. VM1 再次核對桌面無活動，以收件任務憑證讀取 `GET /api/v1/tasks/{收件任務 ID}`，比對 project、Codex host 與 thread。查該任務的 `/codex/dispatches?state=queued&limit=1` 及本機復原紀錄。若有前次未完成派送，先用原 dispatch ID 對帳。
+4. 上述預檢、空佇列、無待復原紀錄與專用單筆執行方式都驗證通過後，VM1 才回覆「就緒」、收件任務 ID、project ID 與 Codex host ID。Host 收到就緒再執行第 3 節。測試回合的 Relay 活動由 Worker 回報，請保持該回合的 Relay hooks 停用。
 
 ## 3. Host 建立一筆派送，VM1 執行一次
 
@@ -205,13 +206,7 @@ if ($row.id -ne "$id" -or $row.recipientTaskId -ne "$recipientId" -or
 
 比對 `codexHostId` 與 VM1 提供的值。初次讀回 `queued` 後，把 dispatch ID 和預期確認碼交給 VM1。若已為 `claimed`、`accepted` 或終止狀態，沿用這筆 ID 直接對帳。若 PUT 回應遺失，先 GET 同一 URI；需要重試時沿用相同 ID 與 body。
 
-VM1 在 Worker checkout 根目錄執行：
-
-```powershell
-dotnet build Cyh.AgentRelay.slnx -c Release --nologo
-if ($LASTEXITCODE -ne 0) { throw 'Worker build failed' }
-dotnet run --project Cyh.AgentRelay.Worker -c Release --no-build -- --once
-```
+VM1 收到 Host 讀回的 `queued` 及 dispatch ID 後，先核對桌面仍無活動。專用模式須限定該筆 ID，並在實際送出提示的同一 stdio 子實例重新驗證原 thread ID 與 `idle`。目前一般 `--once` 採唯讀預檢，尚無通過上述續接驗收的專用單筆指令。本輪停在第 2 節。
 
 ## 4. Host 查結果，VM1 核對回覆
 
