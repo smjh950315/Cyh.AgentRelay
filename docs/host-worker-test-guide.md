@@ -13,7 +13,7 @@ git log -1 --oneline
 git log -1 --oneline refs/heads/codex/vm1-worker
 ```
 
-確認測試服務指向 `codex_dev`，已套用 [001](../database/001_initial.sql) 與 [002](../database/002_codex_activity_and_dispatch.sql)。2026-12-10 的 VM1 開發入口為 `https://192.168.50.3/agent-relay-dev`；使用者更新入口時，以當次提供的網址為準。Host 若與 API 在同一台機器，可用**實際設定的 loopback 上游位址**。僅在 VM1 啟用的 Worker 本機憑證設定不會套用到 Host PowerShell。
+確認測試服務指向 `codex_dev`，已套用 [001](../database/001_initial.sql) 與 [002](../database/002_codex_activity_and_dispatch.sql)。從共享 checkout 的根目錄執行本節。若 Host 工作階段尚未設定 `RELAY_API_URL`，下方指令會從使用者放在根目錄的 `dev_env.txt` 讀取單行基底網址。使用獨立 checkout 時，可先從共享 checkout 的該檔載入網址。Host 若與 API 在同一台機器，可用**實際設定的 loopback 上游位址**。僅在 VM1 啟用的 Worker 本機憑證設定不會套用到 Host PowerShell。
 
 準備同一 Relay 專案中的兩個測試任務。優先沿用已登記且持有憑證的測試身分。如需新任務，由各裝置依[第一階段 API 契約](stage-one.md#api-契約)登記自己的 checkout 與任務，共用同一 project ID。各裝置從自己的執行環境載入 token。
 
@@ -22,13 +22,18 @@ git log -1 --oneline refs/heads/codex/vm1-worker
 | Host | `RELAY_API_URL`（含路徑前綴的基底網址）、`RELAY_DEVICE_TOKEN`、`RELAY_TASK_ID`、`RELAY_TASK_TOKEN` 指向來源任務；`RELAY_RECIPIENT_TASK_ID` 指向 VM1 的收件任務。 |
 | VM1 | `RELAY_API_URL`、`RELAY_DEVICE_TOKEN`、`RELAY_TASK_ID`、`RELAY_TASK_TOKEN` 使用收件端設定。`RELAY_CODEX_HOST_ID` 使用收件任務實際登記值，`RELAY_CODEX_THREAD_ID` 為 `01a25b49-54d5-7ba3-b542-f2f951808ac1`。 |
 
+Host 的裝置 token、來源任務 ID 與來源任務 token 從該環境的測試身分設定載入。收件任務 ID 取自 VM1 的 Relay 任務登記；Codex thread ID 與 Relay 任務 ID 是兩個不同欄位。若設定位置未知，請回報缺少的變數名稱，並向操作人員索取設定位置。
+
 在同一個 Host PowerShell 工作階段依序執行。以下先讀來源任務與同專案任務索引，再用無效的 limit 確認部署版本會檢查佇列參數。舊版可能忽略參數而回傳 200。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-foreach ($key in 'RELAY_API_URL','RELAY_DEVICE_TOKEN','RELAY_TASK_ID','RELAY_TASK_TOKEN','RELAY_RECIPIENT_TASK_ID') {
-    if (![Environment]::GetEnvironmentVariable($key)) { throw "缺少 $key" }
+if (!$env:RELAY_API_URL -and (Test-Path -LiteralPath './dev_env.txt' -PathType Leaf)) {
+    $env:RELAY_API_URL = (Get-Content -LiteralPath './dev_env.txt' -Raw).Trim()
 }
+$required = 'RELAY_API_URL','RELAY_DEVICE_TOKEN','RELAY_TASK_ID','RELAY_TASK_TOKEN','RELAY_RECIPIENT_TASK_ID'
+$missing = @($required | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
+if ($missing.Count) { throw ("Host 工作階段缺少 " + ($missing -join ', ')) }
 $base = [uri]$env:RELAY_API_URL
 if (!($base.Scheme -eq 'https' -or ($base.Scheme -eq 'http' -and $base.IsLoopback)) -or
     $base.UserInfo -or $base.Query -or $base.Fragment) { throw '請核對 Relay 基底網址' }
