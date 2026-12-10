@@ -114,6 +114,13 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **Relay 複核。** VM1 以已核對雜湊的 CMS 收件身分再次唯讀查詢，任務、專案、Codex host 和 thread 綁定相符。queued、claimed、accepted 皆 HTTP 200 與空陣列；無 dispatch.json 或暫存檔。Worker 程序數 0，未認領、建立派送或送出新回合。
 - **下一步。** 在變更桌面部署前，先確認是否有桌面與 Worker 可共同連線的受支援 App Server 端點；以 Worker 端唯讀查詢能在該擁有者實例讀到同一個 idle thread 作為放行條件。Host 暫緩入列。
 
+## 2026-12-10 方案 1：桌面釋放門檻（6d1e7da3）
+
+- **操作與結果。** VM1 桌面切離前，`Test host message reception`（`01a25b49-54d5-7ba3-b542-f2f951808ac1`）為 `idle`。台北時間 11:33:15 導覽至本輪操作對話，桌面回覆 `navigated=true`。在原桌面實例（`hostId=local`）以 `includeTurns=false` 唯讀複查，11:33:19 及 11:34:35 均為 `idle`。切換約 80 秒後，仍未取得 `notLoaded`。
+- **判讀。** 官方說明指出最後一個訂閱者離開後，預設閒置 60 秒才會卸載；`thread/unsubscribe` 作用於呼叫端自己的連線。本次沒有確認最後一個訂閱者已離開。目前桌面工具未提供對原桌面連線執行此操作的入口。參見[App Server 文件](https://learn.chatgpt.com/docs/app-server#unsubscribe-from-a-loaded-thread)。
+- **停止點。** Worker 程序數為 0，未執行 stdio 接手、thread/resume、認領或派送。本次只更新交接紀錄，桌面及其他任務繼續運作。
+- **下一步。** VM1 操作端先確認是否還有其他桌面分頁或視窗開著該對話，若有，僅關閉其檢視，再從桌面複查原 ID。若仍無法單獨釋放，須另行安排整個桌面的維護時段並取得同意；重啟可能中斷其他執行中工作。Host 暫緩入列，直到桌面證實釋放且 Worker 接手驗收成功。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
