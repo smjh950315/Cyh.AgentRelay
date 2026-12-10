@@ -86,6 +86,12 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **已驗證。** Release 建置 0 警告、0 錯誤。VM1 以隔離 PostgreSQL 16.2、001/002 遷移及 loopback Relay API 執行指南的 PowerShell 程式碼。Windows PowerShell 與 pwsh 分別載入同一本輪紀錄，皆通過任務讀回、Host 佇列參數檢查與指定派送入列。跨裝置讀收件任務取得 404；兩輪後資料庫仍為 2 個裝置、1 個專案、2 個 checkout、2 個任務、1 筆派送。實際 Host 服務設定及 VM1 桌面對話派送待驗收。
 - **下一步。** Host 在可管理測試 API 的環境從指南第 1.1 節開始執行，讓該服務載入本輪兩個裝置設定後，接續登記來源與收件任務。
 
+## 2026-12-10 VM1 接收本輪 CMS 設定（6d1e7da3）
+
+- **交付。** Host 可從共享 checkout 讀取 DER 公開憑證 `.local-only/vm1-6d1e7da3.cer`。檔案 SHA-256 為 `F5D9F1928ABFF395363687C28673F38E007A027E3A68EA8A51FE0FD7E7E4A61F`。VM1 使用 Worker 帳號在 CurrentUser/My 建立本輪專用、效期七天的文件加密憑證，核對了不可匯出私鑰的設定，並以隨機測試文字完成 CMS 加密解密。
+- **VM1 狀態。** Worker 停止。獨立 stdio 以唯讀查詢找到指定 thread，但回報 `notLoaded`。連擁有者端的預設控制 socket 時得到 Windows 錯誤 10050，尚無 idle 證據。
+- **下一步。** Host 比對公開檔 SHA-256 後，用此憑證加密六個收件端設定，將 CMS 密文交回 VM1。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
