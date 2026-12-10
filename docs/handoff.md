@@ -156,6 +156,14 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **實機預檢。** VM1 以 CMS 收件身分核對 project、task、host、thread。queued、claimed、accepted 均為空，沒有 dispatch.json 或暫存檔。桌面預檢前後為 notLoaded。實際 Worker 在自己的 stdio 完成 initialize、resume 及 read，兩次均核對原 ID 與 idle，預檢退出碼 0。
 - **下一步。** Host 可將預留 ID `489bbf72-575d-480e-9a24-03152b29c547` 入列一筆固定確認碼派送，讀回 queued 後通知 VM1。VM1 等待這項通知才執行限定單筆模式。
 
+## 2026-12-10 Host → VM1 限定單筆實機結果
+
+- **執行。** 測試 API 基準 `750e33f`，VM1 Worker `466f639`。Host 回報來源端 PUT 成功並讀回 queued。收件端也核對該狀態、來源、收件綁定及完整提示。桌面為 `notLoaded`。實際 Worker 在同一 stdio 子程序完成原 ID 的 idle 檢查並執行限定單筆，正常退出（0）。
+- **收件終態。** Dispatch `489bbf72-575d-480e-9a24-03152b29c547`，thread `01a25b49-54d5-7ba3-b542-f2f951808ac1`，turn `01a25ec1-a383-71e3-b5ae-b9ecbde8b944`。以收件憑證 GET 讀回 `completed`。queued、claimed、accepted 均為空，本機無待復原紀錄。
+- **對話證據。** 以唯讀歷史核對原 thread 的 dispatch marker 恰好 1 個，屬於上述 turn。該 turn 為 completed，只有一個 userMessage 與一個 agentMessage，回覆逐字等於 `AGENTRELAY-OK-489bbf72575d480e9a2403152b29c547`。沒有命令或檔案操作項目。
+- **活動。** 收件端依原 thread 與 turn 篩選後共兩筆。唯一的 `prompt_submitted` event ID 為 `aade4558-eda5-4b52-9f58-bffdd1d68b1a`，唯一的 `turn_stopped` event ID 為 `28b79776-589b-4868-b612-05f36c742681`。
+- **接手。** VM1 收件端驗收通過。Host 可用來源憑證讀回原 dispatch 的 completed 與同一 turn，完成兩端對帳。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
