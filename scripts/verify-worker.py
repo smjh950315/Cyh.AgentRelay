@@ -24,6 +24,10 @@ def new_id():
     return str(uuid.uuid4())
 
 
+def ack_prompt(dispatch):
+    return f"Reply only with AGENTRELAY-OK-{uuid.UUID(str(dispatch)).hex}. Do not run commands or change files."
+
+
 def fake_app_server():
     # The worker runs the local Python executable with "app-server" as its script name.
     assert not any(k.upper().startswith(("RELAY_", "CONNECTIONSTRINGS__")) for k in os.environ)
@@ -34,10 +38,12 @@ def fake_app_server():
     def send(message):
         print(json.dumps(message), flush=True)
 
+    calls = []
     for line in sys.stdin:
         req = json.loads(line)
         method = req["method"]
         params = req.get("params", {})
+        calls.append(method)
         if method == "initialized":
             continue
         if method == "initialize":
@@ -52,7 +58,12 @@ def fake_app_server():
         elif method == "turn/start":
             assert set(params) == {"threadId", "input"} and params["threadId"] == target
             message = params["input"][0]["text"]
-            assert message.startswith("[AgentRelay dispatch ") and message.endswith("\n\n" + PROMPT)
+            if mode == "ack":
+                assert calls == ["initialize", "initialized", "thread/resume", "thread/read", "thread/read", "turn/start"]
+                dispatch = uuid.UUID(message.split("]", 1)[0].split()[-1])
+                assert message == f"[AgentRelay dispatch {dispatch}]\n\n{ack_prompt(dispatch)}"
+            else:
+                assert message.startswith("[AgentRelay dispatch ") and message.endswith("\n\n" + PROMPT)
             turn = {"id": new_id(), "status": "completed", "items": [
                 {"type": "userMessage", "content": [{"type": "text", "text": message}]}]}
             with history.open("a") as out:
@@ -130,9 +141,9 @@ def verify(base, folder, proxy):
         task, token = credentials[device]
         return request(method, f"/tasks/{task}/codex/{path}", device, token, body, status)
 
-    def queue(sender="host", receiver="vm1"):
+    def queue(sender="host", receiver="vm1", ack=False):
         dispatch = new_id()
-        api(sender, "PUT", "dispatches/" + dispatch, {"recipientTaskId": credentials[receiver][0], "prompt": PROMPT})
+        api(sender, "PUT", "dispatches/" + dispatch, {"recipientTaskId": credentials[receiver][0], "prompt": ack_prompt(dispatch) if ack else PROMPT})
         return dispatch
 
     task, token = credentials["vm1"]
@@ -147,8 +158,8 @@ def verify(base, folder, proxy):
     journal = folder / "journal" / task / "dispatch.json"
     history = folder / "turns.jsonl"
 
-    def worker(mode="idle", expected=0):
-        result = subprocess.run(["dotnet", dll, "--once"], cwd=folder, env=env | {"FIXTURE_MODE": mode},
+    def worker(mode="idle", expected=0, args=("--once",)):
+        result = subprocess.run(["dotnet", dll, *args], cwd=folder, env=env | {"FIXTURE_MODE": mode},
                                 capture_output=True, text=True, timeout=40)
         output = result.stdout + result.stderr
         assert all(value not in output for value in (PROMPT, token, env["RELAY_DEVICE_TOKEN"]))
@@ -204,6 +215,27 @@ def verify(base, folder, proxy):
         worker(expected=1)
         assert read(uncertain)["state"] == "needs_review" and not journal.exists()
         assert history.read_text().splitlines() == lines
+    reserved = new_id()
+    worker(args=["--check-stdio", reserved])
+    other = queue()
+    target = queue(ack=True)
+    worker(expected=1, args=["--check-stdio", reserved])
+    worker(expected=1, args=["--once", "--stdio-ack", other])
+    run_target = ["--once", "--stdio-ack", target]
+    worker("busy-resume", expected=1, args=run_target)
+    assert read(target)["state"] == "queued" and not journal.exists()
+    proxy.fault = "claim"
+    worker(expected=1, args=run_target)
+    recorded = journal.read_bytes()
+    worker(expected=1, args=["--once", "--stdio-ack", other])
+    assert journal.read_bytes() == recorded
+    before = len(history.read_text().splitlines())
+    worker("ack", args=run_target)
+    assert read(target)["state"] == "completed" and read(other)["state"] == "queued"
+    worker(expected=1, args=run_target)
+    assert not journal.exists() and len(history.read_text().splitlines()) == before + 1
+    worker()
+    assert read(other)["state"] == "completed"
     orphan = queue()
     api("vm1", "POST", f"dispatches/{orphan}/claim", {
         "claimId": new_id(), "codexHostId": "vm1", "codexThreadId": target_thread})
@@ -211,7 +243,7 @@ def verify(base, folder, proxy):
     worker(expected=1)
     assert read(waiting)["state"] == "queued" and not journal.exists()
     print("PASS: queue, isolation, busy thread, claim replay, marked turn recovery, early completion, "
-          "result replay, ambiguous history, orphan claim")
+          "result replay, ambiguous history, orphan claim, exact-ID stdio preflight and delivery")
 
 
 def main():

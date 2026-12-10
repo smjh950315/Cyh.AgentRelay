@@ -9,6 +9,8 @@ internal sealed class Settings
     public required string DeviceToken { get; init; }
     public required string TaskToken { get; init; }
     public required bool Once { get; init; }
+    public Guid? AckId { get; init; }
+    public bool CheckOnly { get; init; }
     public bool BypassCertificateValidation { get; init; }
 
     public string Codex { get; } = Env("RELAY_CODEX_EXECUTABLE") ?? "codex";
@@ -35,7 +37,7 @@ internal sealed class Settings
     private static bool IsToken(string token) => token.Length == 43 &&
         token.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
-    public static Settings Load(bool once, IConfiguration configuration)
+    public static Settings Load(bool once, IConfiguration configuration, Guid? ackId = null, bool checkOnly = false)
     {
         var url = new Uri(Required("RELAY_API_URL").TrimEnd('/') + "/", UriKind.Absolute);
         if ((url.Scheme != "https" && !(url.Scheme == "http" && IsLoopback(url))) ||
@@ -44,13 +46,13 @@ internal sealed class Settings
 
         var settings = new Settings
         {
-            Api = url, TaskId = Guid.Parse(Required("RELAY_TASK_ID")), Once = once,
+            Api = url, TaskId = Guid.Parse(Required("RELAY_TASK_ID")), Once = once, AckId = ackId, CheckOnly = checkOnly,
             BypassCertificateValidation = bool.Parse(configuration["Relay:BypassCertificateValidation"] ?? "false"),
             HostId = Required("RELAY_CODEX_HOST_ID"), ThreadId = Required("RELAY_CODEX_THREAD_ID"),
             DeviceToken = Required("RELAY_DEVICE_TOKEN"), TaskToken = Required("RELAY_TASK_TOKEN"),
         };
         if (!IsToken(settings.DeviceToken) || !IsToken(settings.TaskToken) || settings.TaskId == Guid.Empty ||
-            settings.Transport is not ("stdio" or "proxy") ||
+            (ackId.HasValue && settings.Transport != "stdio") || settings.Transport is not ("stdio" or "proxy") ||
             (settings.Socket is not null && (settings.Transport != "proxy" || !Path.IsPathFullyQualified(settings.Socket))) ||
             !Path.IsPathFullyQualified(settings.StateRoot))
             throw new ArgumentException("Invalid worker binding or state directory.");

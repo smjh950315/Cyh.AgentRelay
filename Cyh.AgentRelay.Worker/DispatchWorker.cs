@@ -38,6 +38,10 @@ internal sealed class DispatchWorker(Settings settings, RelayClient relay, Journ
     {
         var entry = journal.Read();
         await relay.CheckBinding(ct);
+        if (settings.AckId is Guid expected &&
+            (journal.HasPendingWrite || entry is not null && (settings.CheckOnly || entry.Id != expected)))
+            throw new InvalidDataException("Pending journal requires reconciliation.");
+
         Dispatch? row = null;
         if (entry is null)
         {
@@ -52,16 +56,34 @@ internal sealed class DispatchWorker(Settings settings, RelayClient relay, Journ
                     return false;
                 }
             }
-            row = (await relay.List("queued", ct)).FirstOrDefault(item => relay.Matches(item) && item.State == "queued");
-            if (row is null) return true;
+            if (settings.CheckOnly)
+            {
+                if ((await relay.List("queued", ct)).Length != 0) return false;
+            }
+            else if (settings.AckId is Guid id)
+            {
+                row = await relay.Read(id, ct);
+                if (row.State != "queued" || !IsAckPrompt(row)) return false;
+            }
+            else
+            {
+                row = (await relay.List("queued", ct)).FirstOrDefault(item => relay.Matches(item) && item.State == "queued");
+                if (row is null) return true;
+            }
         }
 
         if (entry?.Phase is Phase.Finished or Phase.Review) return await Finish(entry, ct);
         await using var codex = new AppServer(settings);
         await codex.Initialize(ct);
+        if (settings.AckId.HasValue && (entry is null || entry.Phase is Phase.Claim or Phase.Claimed))
+        {
+            if (!await IsIdle(codex, resume: true, ct) || !await IsIdle(codex, resume: false, ct)) return false;
+            log.LogInformation("Confirmed stdio resume and read for idle thread {Thread}.", settings.ThreadId);
+            if (settings.CheckOnly) return true;
+        }
         if (entry is null)
         {
-            if (!await IsIdle(codex, resume: false, ct)) return true;
+            if (!settings.AckId.HasValue && !await IsIdle(codex, resume: false, ct)) return true;
             entry = journal.Save(Entry.New(settings, row!.Id));
         }
         log.LogInformation("Dispatch {Dispatch}, phase {Phase}, turn {Turn}", entry.Id, entry.Phase, entry.TurnId);
@@ -72,10 +94,14 @@ internal sealed class DispatchWorker(Settings settings, RelayClient relay, Journ
             {
                 // This local candidate never passed the claim gate.
                 journal.Clear();
-                return true;
+                return !settings.AckId.HasValue;
             }
             entry = journal.Save(entry with { Phase = Phase.Claimed });
-            if (!await IsIdle(codex, resume: false, ct) || !await IsIdle(codex, resume: true, ct)) return true;
+            if (settings.AckId.HasValue)
+            {
+                if (!IsAckPrompt(row) || !await IsIdle(codex, resume: false, ct)) return false;
+            }
+            else if (!await IsIdle(codex, resume: false, ct) || !await IsIdle(codex, resume: true, ct)) return true;
             entry = journal.Save(entry with { Phase = Phase.Sending });
             var turn = await codex.Start(entry.Id, row.Prompt, ct);
             entry = journal.Save(entry with { Phase = Phase.Started, TurnId = turn });
@@ -90,6 +116,9 @@ internal sealed class DispatchWorker(Settings settings, RelayClient relay, Journ
         }
         return await Observe(codex, entry, live: false, ct);
     }
+
+    private static bool IsAckPrompt(Dispatch row) =>
+        row.Prompt == $"Reply only with AGENTRELAY-OK-{row.Id:N}. Do not run commands or change files.";
 
     private async Task<bool> IsIdle(AppServer codex, bool resume, CancellationToken ct)
     {

@@ -28,6 +28,8 @@ internal sealed class Journal : IDisposable
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
+    public bool HasPendingWrite => File.Exists(path + ".tmp");
+
     public Entry? Read()
     {
         if (!File.Exists(path)) return null;

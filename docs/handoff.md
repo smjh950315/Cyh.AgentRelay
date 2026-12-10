@@ -149,6 +149,13 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **退出後。** 14:51:02 再查同一路徑，鎖檔不存在，Restart Manager 列出 0 個使用程序。已證實這輪兩個程序能依序取得並釋放同一對話的寫入權。測試期間桌面保持原畫面，沒有建立派送、認領或啟動回合。
 - **接手。** 本輪只驗證寫入權。若後續恢復派送驗收，下一步為驗證實際單筆 Worker 在自己的 stdio 子程序重做同一項檢查；Host 仍待單筆模式驗收就緒再入列。
 
+## 2026-12-10 VM1 限定單筆模式就緒
+
+- **交付。** 共享分支 `codex/vm1-worker` 已提供預檢 `--check-stdio ID` 和 `--once --stdio-ack ID`。[Host 指南](host-worker-test-guide.md)列出兩階段命令。限定模式驗證完整提示並沿用 claim、journal、marker 及事件去重。
+- **模擬。** Release 方案建置通過。隔離的 PostgreSQL、實際 API 和模擬 App Server 通過 `scripts/verify-worker.py`，涵蓋一般單次、指定 ID、忙碌、其他工作的復原紀錄、遺失回應及已完成 ID 重跑。
+- **實機預檢。** VM1 以 CMS 收件身分核對 project、task、host、thread。queued、claimed、accepted 均為空，沒有 dispatch.json 或暫存檔。桌面預檢前後為 notLoaded。實際 Worker 在自己的 stdio 完成 initialize、resume 及 read，兩次均核對原 ID 與 idle，預檢退出碼 0。
+- **下一步。** Host 可將預留 ID `489bbf72-575d-480e-9a24-03152b29c547` 入列一筆固定確認碼派送，讀回 queued 後通知 VM1。VM1 等待這項通知才執行限定單筆模式。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。

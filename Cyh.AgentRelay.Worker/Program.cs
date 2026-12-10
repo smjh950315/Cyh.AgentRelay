@@ -1,8 +1,19 @@
 using Cyh.AgentRelay.Worker;
 
-if (args is not ([] or ["--once"]))
+Guid? ackId = null;
+bool checkOnly = args is ["--check-stdio", _];
+if (args is ["--once", "--stdio-ack", _] || checkOnly)
 {
-    Console.Error.WriteLine("Usage: Cyh.AgentRelay.Worker [--once]");
+    if (!Guid.TryParseExact(args[^1], "D", out var id) || id == Guid.Empty)
+    {
+        Console.Error.WriteLine("Expected a nonempty dispatch UUID.");
+        return 2;
+    }
+    ackId = id;
+}
+else if (args is not ([] or ["--once"]))
+{
+    Console.Error.WriteLine("Usage: Cyh.AgentRelay.Worker [--once | --check-stdio ID | --once --stdio-ack ID]");
     return 2;
 }
 
@@ -11,7 +22,7 @@ try
     var builder = Host.CreateApplicationBuilder();
     builder.Configuration.AddJsonFile("appsettings.local.json", optional: true, reloadOnChange: false)
         .AddEnvironmentVariables();
-    var settings = Settings.Load(args.Length == 1, builder.Configuration);
+    var settings = Settings.Load(args.Length > 0, builder.Configuration, ackId, checkOnly);
     builder.Services.AddSingleton(settings);
     builder.Services.AddSingleton<RelayClient>();
     builder.Services.AddSingleton<Journal>();

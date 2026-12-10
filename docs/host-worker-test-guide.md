@@ -180,6 +180,14 @@ try {
 3. VM1 再次核對桌面無活動，以收件任務憑證讀取 `GET /api/v1/tasks/{收件任務 ID}`，比對 project、Codex host 與 thread。查該任務的 `/codex/dispatches?state=queued&limit=1` 及本機復原紀錄。若有前次未完成派送，先用原 dispatch ID 對帳。
 4. 上述預檢、空佇列、無待復原紀錄與專用單筆執行方式都驗證通過後，VM1 才回覆「就緒」、收件任務 ID、project ID 與 Codex host ID。Host 收到就緒再執行第 3 節。測試回合的 Relay 活動由 Worker 回報，請保持該回合的 Relay hooks 停用。
 
+在 VM1 以 Worker 帳號載入六項收件設定，於獨立 Worker checkout 根目錄使用本輪預留 ID。預檢使用實際 Worker 的 stdio 子程序，只核對綁定、佇列、復原紀錄及對話狀態，正常退出後釋放寫入權。
+
+```powershell
+$env:RELAY_CODEX_TRANSPORT = 'stdio'
+dotnet run --project Cyh.AgentRelay.Worker -c Release --no-build -- --check-stdio $env:RELAY_TEST_DISPATCH_ID
+if ($LASTEXITCODE -ne 0) { throw 'VM1 預檢未通過' }
+```
+
 ## 3. Host 建立一筆派送，VM1 執行一次
 
 以下命令在第一次執行時產生 dispatch ID。**先記下輸出的 ID 再送出**；若換視窗或接續前次驗收，先將原值放回 `RELAY_TEST_DISPATCH_ID`。同一 ID 會產生同一確認碼與請求內容。
@@ -206,7 +214,13 @@ if ($row.id -ne "$id" -or $row.recipientTaskId -ne "$recipientId" -or
 
 比對 `codexHostId` 與 VM1 提供的值。初次讀回 `queued` 後，把 dispatch ID 和預期確認碼交給 VM1。若已為 `claimed`、`accepted` 或終止狀態，沿用這筆 ID 直接對帳。若 PUT 回應遺失，先 GET 同一 URI；需要重試時沿用相同 ID 與 body。
 
-VM1 收到 Host 讀回的 `queued` 及 dispatch ID 後，先核對桌面仍無活動。專用模式須限定該筆 ID，並在實際送出提示的同一 stdio 子實例重新驗證原 thread ID 與 `idle`。目前一般 `--once` 採唯讀預檢，尚無通過上述續接驗收的專用單筆指令。本輪停在第 2 節。
+VM1 收到 Host 讀回的 `queued` 及 dispatch ID 後，核對該 ID 與預留值相符、桌面仍無活動。在同一工作目錄載入相同收件設定及 stdio 傳輸後執行：
+
+```powershell
+dotnet run --project Cyh.AgentRelay.Worker -c Release --no-build -- --once --stdio-ack $env:RELAY_TEST_DISPATCH_ID
+```
+
+Worker 只讀取指定 ID，核對收件綁定、queued 狀態及固定確認碼提示。在同一 stdio 子程序核對 resume/read 均為原 ID、idle，認領後再讀一次原對話且仍為 idle 才會送出。若另有待復原的 ID，先依其紀錄對帳。若結果不明，保留原 ID 及復原紀錄，先查收件狀態與同回合 marker。
 
 ## 4. Host 查結果，VM1 核對回覆
 
