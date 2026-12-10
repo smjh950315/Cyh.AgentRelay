@@ -121,6 +121,13 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **停止點。** Worker 程序數為 0，未執行 stdio 接手、thread/resume、認領或派送。本次只更新交接紀錄，桌面及其他任務繼續運作。
 - **下一步。** VM1 操作端先確認是否還有其他桌面分頁或視窗開著該對話，若有，僅關閉其檢視，再從桌面複查原 ID。若仍無法單獨釋放，須另行安排整個桌面的維護時段並取得同意；重啟可能中斷其他執行中工作。Host 暫緩入列，直到桌面證實釋放且 Worker 接手驗收成功。
 
+## 2026-12-10 VM1 指定檢視與訂閱複查（6d1e7da3）
+
+- **桌面與視窗。** 台北時間 11:38:02、11:38:37，原桌面 `local` 對指定 thread 的唯讀 metadata 均為 `idle`，距上次切離已逾五分鐘。Windows 可操作視窗清單只列出一個屬於該套件的頂層視窗，標題為 ChatGPT。標題無法識別內部分頁或分割檢視。Windows Computer Use 技能禁止自動操作 ChatGPT 桌面 UI；目前桌面專用工具有導覽與 metadata 讀取，未提供列出分割檢視、關閉指定分頁或替桌面連線取消訂閱的操作。沒有關閉視窗或分頁。
+- **協定與日誌。** 已安裝 CLI 產生的 JSON schema 含 `thread/unsubscribe`；它只解除呼叫者自己的訂閱。去敏檢查當日桌面日誌，在包含指定 thread ID 的同一行找到 read/resume，未找到 unsubscribe/closed；日誌不能單獨證明訂閱者數量或檢視位置。[協定文件](https://learn.chatgpt.com/docs/app-server#unsubscribe-from-a-loaded-thread)
+- **停止點。** 桌面尚未回報 `notLoaded`，Worker 程序數 0。本次未嘗試 stdio resume，未認領、派送或啟動回合。沒有證據顯示必須重啟桌面。
+- **下一步。** VM1 操作端人工檢視唯一 ChatGPT 視窗的分頁列與分割檢視。僅在能辨認指定對話且有專屬關閉控制時關閉該檢視，保留操作對話與主視窗；待卸載等待期後，再由 VM1 唯讀核對原 ID。若找不到目標檢視，先回報畫面所見，維持 Host 暫緩入列。[桌面命令](https://learn.chatgpt.com/docs/app/commands)
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
