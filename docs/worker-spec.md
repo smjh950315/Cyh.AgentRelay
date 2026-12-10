@@ -22,9 +22,9 @@ Worker 透過 API 取得工作與更新狀態，VM 端只需要 API 憑證及本
 
 以下路徑均在 `/api/v1/tasks/{taskId}/codex` 下。保留目前無查詢參數的 `GET /dispatches` 既有行為。此次新增 `GET /dispatches?state=queued&limit=20`，只回傳目前任務作為收件者且仍為 `queued` 的項目，以 `created_at`、`id` 升冪排序。限制 `limit` 為 1 至 100。這樣早期等待的派送即使排在最近 100 筆歷史紀錄之外，仍然可以被領取。
 
-1. Worker 查詢佇列後先核對派送綁定，唯讀確認本機已存在同一個 Codex thread，且目前閒置。忙碌時保留 `queued` 並在下個輪詢週期再查。
+1. Worker 查詢佇列後先核對派送綁定，唯讀確認本機已存在同一個 Codex thread，且目前閒置。stdio 子程序讀到 `notLoaded` 時，先續接原 thread 並重讀，兩次回傳原 ID 與 `idle` 才可認領。忙碌時保留 `queued` 並在下個輪詢週期再查。
 2. 產生並持久化一次性的 `claimId`，以既有 `POST /dispatches/{id}/claim` 原子認領。同一 thread 的其他認領者收到衝突後回到輪詢。
-3. 以 `thread/resume` 重新確認回傳的 thread ID 及閒置狀態。若目標在認領後轉為忙碌，保存認領並等待再次確認閒置。只允許在核對成功後使用 `turn/start`，訊息帶有 `[AgentRelay dispatch <UUID>]` 標記。沿用現有 thread 的工作目錄與權限。 [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+3. 認領後再次核對原 ID 與閒置狀態。若本次輪詢已在同一個 stdio 子程序續接未載入的對話，此處用 `thread/read` 重查；其餘一般輪詢沿用讀取後續接的檢查。若目標在認領後轉為忙碌，保存認領並等待再次確認閒置。只允許在核對成功後使用 `turn/start`，訊息帶有 `[AgentRelay dispatch <UUID>]` 標記。沿用現有 thread 的工作目錄與權限。 [Codex App Server](https://learn.chatgpt.com/docs/app-server)
 4. 從 App Server 的回覆取得 turn ID 後回報 `accepted`。等待相同 thread 與 turn 的終止通知，或從該 thread 的歷史查到對應終止狀態。成功回報 `completed`，Codex 明確失敗或中斷回報 `failed`。超時、認可待補、無法確認結果或連線中斷時依復原規則處理。
 5. 對 Worker 送出的回合，使用既有活動端點回報 `prompt_submitted`，並在終止後回報 `turn_stopped` 或 `turn_interrupted`。事件只帶 thread、turn 與事件類型。保存並重用事件 ID，讓重送同一個 HTTP 請求具備冪等性。手動開始的回合由 hooks 另行報告。首輪驗收只讓 Worker 負責其派送回合的報告，避免同一事件經兩條管道重複計入。活動與派送完成均獨立於 Relay 任務生命週期。
 

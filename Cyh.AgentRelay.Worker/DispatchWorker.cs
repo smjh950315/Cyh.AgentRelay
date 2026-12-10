@@ -75,15 +75,28 @@ internal sealed class DispatchWorker(Settings settings, RelayClient relay, Journ
         if (entry?.Phase is Phase.Finished or Phase.Review) return await Finish(entry, ct);
         await using var codex = new AppServer(settings);
         await codex.Initialize(ct);
+        bool resumedForPickup = false;
         if (settings.AckId.HasValue && (entry is null || entry.Phase is Phase.Claim or Phase.Claimed))
         {
             if (!await IsIdle(codex, resume: true, ct) || !await IsIdle(codex, resume: false, ct)) return false;
             log.LogInformation("Confirmed stdio resume and read for idle thread {Thread}.", settings.ThreadId);
             if (settings.CheckOnly) return true;
         }
+        else if (!settings.AckId.HasValue && (entry is null || entry.Phase is Phase.Claim or Phase.Claimed))
+        {
+            var thread = await codex.Thread(resume: false, history: false, ct);
+            if (!AppServer.Idle(thread))
+            {
+                if (settings.Transport != "stdio" || (string?)thread["status"]?["type"] != "notLoaded")
+                    return true;
+                if (!await IsIdle(codex, resume: true, ct) || !await IsIdle(codex, resume: false, ct))
+                    return true;
+                resumedForPickup = true;
+                log.LogInformation("Resumed unloaded thread {Thread} for polling and confirmed idle.", settings.ThreadId);
+            }
+        }
         if (entry is null)
         {
-            if (!settings.AckId.HasValue && !await IsIdle(codex, resume: false, ct)) return true;
             entry = journal.Save(Entry.New(settings, row!.Id));
         }
         log.LogInformation("Dispatch {Dispatch}, phase {Phase}, turn {Turn}", entry.Id, entry.Phase, entry.TurnId);
@@ -101,7 +114,8 @@ internal sealed class DispatchWorker(Settings settings, RelayClient relay, Journ
             {
                 if (!IsAckPrompt(row) || !await IsIdle(codex, resume: false, ct)) return false;
             }
-            else if (!await IsIdle(codex, resume: false, ct) || !await IsIdle(codex, resume: true, ct)) return true;
+            else if (!await IsIdle(codex, resume: false, ct) ||
+                (!resumedForPickup && !await IsIdle(codex, resume: true, ct))) return true;
             entry = journal.Save(entry with { Phase = Phase.Sending });
             var turn = await codex.Start(entry.Id, row.Prompt, ct);
             entry = journal.Save(entry with { Phase = Phase.Started, TurnId = turn });

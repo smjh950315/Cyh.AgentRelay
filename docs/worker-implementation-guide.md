@@ -38,7 +38,7 @@ Worker 的 `appsettings.json` 預設將 `Relay:BypassCertificateValidation` 設�
 }
 ```
 
-先建置 Release，並由目前 VM 使用者的環境提供 [Stage 2 設定](stage-two.md#活動回報) 中的六個 `RELAY_` 變數。Worker 會讀回 Relay 任務綁定，再核對本機對話。預設使用 `codex app-server proxy` 連到已載入目標對話的本機 App Server。若需指定其已知控制 socket，設定 `RELAY_CODEX_SOCKET` 為本機絕對路徑。獨立 JSONL 程序可設 `RELAY_CODEX_TRANSPORT=stdio`。若唯讀查詢得到 `notLoaded` 或 `active`，派送會留在佇列。使用 proxy 時，請確認目標 App Server 的 hooks 設定讓 Worker 負責這次派送的活動紀錄。
+先建置 Release，並由目前 VM 使用者的環境提供 [Stage 2 設定](stage-two.md#活動回報) 中的六個 `RELAY_` 變數。Worker 會讀回 Relay 任務綁定，再核對本機對話。預設使用 `codex app-server proxy` 連到已載入目標對話的本機 App Server。若需指定其已知控制 socket，設定 `RELAY_CODEX_SOCKET` 為本機絕對路徑。獨立 JSONL 程序可設 `RELAY_CODEX_TRANSPORT=stdio`。一般輪詢使用 stdio 時，若首次讀取綁定的對話得到 `notLoaded`，Worker 會在同一個子程序續接並重讀；兩次均核對原 ID 與 `idle` 後才認領新派送。忙碌、續接遭拒或 proxy 回報未載入時，派送留待下次輪詢。使用 proxy 時，請確認目標 App Server 的 hooks 設定讓 Worker 負責這次派送的活動紀錄。
 
 ```powershell
 dotnet run --project Cyh.AgentRelay.Worker -c Release --no-build -- --once

@@ -52,11 +52,18 @@ def fake_app_server():
             assert params["threadId"] == target
             busy = mode == "busy" or (mode == "busy-resume" and method == "thread/resume")
             status = "active" if busy else "idle"
+            if mode.startswith("unloaded"):
+                if "thread/resume" not in calls:
+                    status = "notLoaded"
+                elif mode == "unloaded-busy":
+                    status = "active"
             turns = [json.loads(s) for s in history.read_text().splitlines()] if history.exists() else []
             result = {"thread": {"id": target, "status": {"type": status},
                                  "turns": turns if params.get("includeTurns") else []}}
         elif method == "turn/start":
             assert set(params) == {"threadId", "input"} and params["threadId"] == target
+            if mode.startswith("unloaded"):
+                assert calls[-5:] == ["thread/read", "thread/resume", "thread/read", "thread/read", "turn/start"]
             message = params["input"][0]["text"]
             if mode == "ack":
                 assert calls == ["initialize", "initialized", "thread/resume", "thread/read", "thread/read", "turn/start"]
@@ -68,7 +75,7 @@ def fake_app_server():
                 {"type": "userMessage", "content": [{"type": "text", "text": message}]}]}
             with history.open("a") as out:
                 out.write(json.dumps(turn) + "\n")
-            if mode == "lost-start":
+            if mode in ("lost-start", "unloaded-lost-start"):
                 return
             for thread, turn_id, status in [(new_id(), turn["id"], "failed"),
                                             (target, new_id(), "failed"), (target, turn["id"], "completed")]:
@@ -186,7 +193,7 @@ def verify(base, folder, proxy):
     claim_id = json.loads(journal.read_text())["ClaimId"]
     worker("busy-resume")
     assert json.loads(journal.read_text())["ClaimId"] == claim_id and not history.exists()
-    worker("lost-start", expected=1)
+    worker("unloaded-lost-start", expected=1)
     assert json.loads(journal.read_text())["Phase"] == "Sending"
     proxy.fault = "finish"
     worker(expected=1)
@@ -199,8 +206,13 @@ def verify(base, folder, proxy):
     assert api("host", "GET", "dispatches/" + oldest)["state"] == "completed"
 
     early = queue()
-    worker()
+    worker("unloaded-busy")
+    assert read(early)["state"] == "queued" and not journal.exists()
+    worker("unloaded")
     assert read(early)["state"] == "completed" and len(history.read_text().splitlines()) == 2
+    delivered = history.read_bytes()
+    worker("unloaded")
+    assert history.read_bytes() == delivered and not journal.exists()
     for ambiguous in (False, True):
         uncertain = queue()
         worker("lost-start", expected=1)
