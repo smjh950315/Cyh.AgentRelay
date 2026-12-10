@@ -67,6 +67,14 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **依修訂條件驗收：續接未通過。** VM1 已先修正 Host 指南第 2 節與 Worker 規格，提交於共享分支 `codex/vm1-worker` 的 `1da9ae9`。預檢前後桌面均為 `idle`。Worker 實際連線程式完成 stdio `initialize`，隨後收到 `Codex rejected thread/resume`。同版 CLI 的獨立 stdio 子程序重試，取得 JSON-RPC `-32600 thread 01a25b49-54d5-7ba3-b542-f2f951808ac1 already has an active writer`。回應未指明持有寫入權的程序。兩次均未進入續接後的 `thread/read`，沒有送出訊息或建立 turn。Host 再查預留 dispatch ID 仍為 HTTP 404。
 - **下一步。** 若沿用原 thread，須先讓現有寫入者正常釋放寫入權，再重跑同一個 stdio 預檢；以 `resume` 成功及 `read` 讀回原 ID、`idle` 為準。若改用 Worker 專用新 thread，須另行確認驗收範圍與收件綁定。本輪停在原對話續接，未建立派送或新增單筆接手模式。
 
+## 2026-12-10 Host → VM1 Worker 單筆派送驗收通過
+
+- **環境與版本。** 測試部署的 API DLL 版本為 `750e33f`。VM1 Worker 實作為共享分支 `codex/vm1-worker` 的 `466f639`，收件端驗收紀錄可從 `2cbc391:docs/handoff.md` 取得。Host 僅對本輪指定開發 HTTPS 入口略過憑證驗證。
+- **入列前。** Host 以來源身分核對專案及收件任務，預留 dispatch 查詢為 HTTP 404。VM1 確認桌面為 `notLoaded`、收件綁定正確、佇列及復原紀錄皆空；實際 Worker 在自己的 stdio 子程序對原 thread 執行 `thread/resume` 與 `thread/read`，兩次皆回傳原 ID 與 `idle`，才通知 Host 就緒。
+- **派送與兩端對帳。** 台北時間 15:01:16，Host 對預留 dispatch `489bbf72-575d-480e-9a24-03152b29c547` 執行一次 PUT，取得 HTTP 200，隨後 GET 讀回 `queued`。限定該 ID 的 Worker 在實際送出提示的同一 stdio 子程序再次核對原 thread 與 `idle`。Host 輪詢讀到 `accepted`，再讀到 `completed`。VM1 用收件憑證也讀回 `completed`。兩端 thread 均為 `01a25b49-54d5-7ba3-b542-f2f951808ac1`，turn 均為 `01a25ec1-a383-71e3-b5ae-b9ecbde8b944`。
+- **回覆與活動。** VM1 核對原對話僅一個本筆派送標記，該回合唯一回覆逐字等於 `AGENTRELAY-OK-489bbf72575d480e9a2403152b29c547`，沒有命令或檔案操作。收件端依同一 thread 與 turn 查得 `prompt_submitted` 一筆（`aade4558-eda5-4b52-9f58-bffdd1d68b1a`）及 `turn_stopped` 一筆（`28b79776-589b-4868-b612-05f36c742681`）。
+- **結案。** 本筆兩端驗收 PASS。Worker 正常退出，VM1 事後核對待認領及進行中佇列皆空，本機無待復原紀錄。此派送已結案；後續查證可使用原 dispatch ID 唯讀對帳。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
