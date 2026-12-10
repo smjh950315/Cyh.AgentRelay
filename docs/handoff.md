@@ -92,6 +92,13 @@ API 啟動時會從內容根目錄選擇性載入 `appsettings.local.json`。就
 - **VM1 狀態。** Worker 停止。獨立 stdio 以唯讀查詢找到指定 thread，但回報 `notLoaded`。連擁有者端的預設控制 socket 時得到 Windows 錯誤 10050，尚無 idle 證據。
 - **下一步。** Host 比對公開檔 SHA-256 後，用此憑證加密六個收件端設定，將 CMS 密文交回 VM1。
 
+## 2026-12-10 VM1 收件任務驗收第 2 節（6d1e7da3）
+
+- **設定與身分。** VM1 Worker 帳號已核對共享檔 `.local-only/vm1-6d1e7da3-worker.cms` 的 SHA-256 為 `C3F16210D6237E23010B08AF5273F2EA56ECF25DE22D7862C783544D58B4A0B1`，成功解密，六項設定僅載入本次檢查程序。啟動 Worker 的工作階段須重新從同份已驗證密文載入。
+- **API 與復原。** 以收件端身分唯讀 GET 取得 HTTP 200；task `6a283609-9819-4b90-b9c9-06467b7f615a`、project `6d1e7da3-dc52-4556-b6a4-603112dc86c2`、Codex host `WIN11-VM1` 與 thread `01a25b49-54d5-7ba3-b542-f2f951808ac1` 均相符。queued、claimed、accepted 分別回傳 HTTP 200 和空陣列。本輪任務目錄中沒有 dispatch.json 或其暫存檔。
+- **停止點。** VM1 Worker 程序數為 0。獨立 stdio App Server 唯讀查到指定 thread，狀態為 `notLoaded`；預設桌面控制 socket 連線失敗，Windows 錯誤 10050。未取得擁有該對話的 App Server 回報 idle；本次無派送或新回合。
+- **下一步。** VM1 操作端確認擁有目標對話的 App Server 控制 socket 位置及可達性，再對原 thread 執行唯讀查詢；取得 idle 後回報 Host。
+
 ## 每次任務交接填寫
 
 在下方依任務新增或更新一段。一次寫清楚接收者進行下一步所需的資訊，並保留驗證日期。
