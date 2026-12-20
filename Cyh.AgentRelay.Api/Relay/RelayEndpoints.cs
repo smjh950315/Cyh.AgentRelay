@@ -57,6 +57,7 @@ internal static partial class RelayEndpoints
         task.MapPut("/notes/{noteId:guid}/replies/{replyId:guid}", ReplyToNote);
         MapCodex(task);
         MapSuggestions(task);
+        MapMemory(task);
     }
 
     private static async Task<IResult> ReadDevice(HttpContext context, RelayStore store, CancellationToken ct)

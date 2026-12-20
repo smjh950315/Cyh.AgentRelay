@@ -29,18 +29,21 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Relay:
-    def __init__(self):
+    def __init__(self, *, memory=False):
         url = os.environ["RELAY_API_URL"].rstrip("/")
         target = urllib.parse.urlsplit(url)
         if (not target.hostname or target.username or target.password or target.query or target.fragment
                 or (target.scheme != "https" and
                     (target.scheme != "http" or target.hostname not in ("127.0.0.1", "::1", "localhost")))):
             raise ValueError("Use an HTTPS Relay URL or a loopback HTTP URL.")
-        self.task_id = str(uuid.UUID(os.environ["RELAY_TASK_ID"]))
-        self.url = f"{url}/api/v1/tasks/{self.task_id}/codex"
+        prefix = "RELAY_MEMORY_TASK_" if memory else "RELAY_TASK_"
+        self.task_id = str(uuid.UUID(os.environ[prefix + "ID"]))
+        resource = "memories" if memory else "codex"
+        self.url = f"{url}/api/v1/tasks/{self.task_id}/{resource}"
+        self.timeout = 2 if memory else 8
         self.headers = {
             "Authorization": "Bearer " + os.environ["RELAY_DEVICE_TOKEN"],
-            "X-Relay-Task-Token": os.environ["RELAY_TASK_TOKEN"],
+            "X-Relay-Task-Token": os.environ[prefix + "TOKEN"],
             "Content-Type": "application/json",
         }
         self.opener = urllib.request.build_opener(NoRedirect())
@@ -48,7 +51,7 @@ class Relay:
     def request(self, method, path, data=None):
         payload = None if data is None else json.dumps(data).encode("utf-8")
         request = urllib.request.Request(self.url + path, payload, self.headers, method=method)
-        with self.opener.open(request, timeout=8) as response:
+        with self.opener.open(request, timeout=self.timeout) as response:
             return json.load(response)
 
 
@@ -206,11 +209,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
     modes.add_parser("hook")
+    modes.add_parser("memory-hook")
     worker = modes.add_parser("dispatch")
     worker.add_argument("id", type=uuid.UUID)
     worker.add_argument("--timeout", type=int, default=300, choices=range(1, 1801), metavar="SECONDS")
     worker.add_argument("--codex-command", nargs=argparse.REMAINDER, default=["codex"])
     args = parser.parse_args()
+    if args.mode == "memory-hook":
+        from relay_memory import run_hook
+        return run_hook(Relay)
     try:
         if args.mode == "hook":
             hook()
