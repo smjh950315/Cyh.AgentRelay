@@ -11,6 +11,7 @@ Cyh.AgentRelay 讓 Host 和多台開發 VM 找到彼此正在進行的任務、�
 | 交由 VM1 實作常駐 Worker | [Worker 規格](docs/worker-spec.md) · [實作指南](docs/worker-implementation-guide.md) |
 | 接續此儲存庫的開發、了解已驗證範圍 | [交接紀錄](docs/handoff.md) |
 | 使用 Codex 開始或移交一次工作 | [AGENTS.md](AGENTS.md) |
+| 評估有限配額下的多機研究協作 | [未來方向：分散式自主 AI 研究團隊](docs/distributed-research.md) |
 
 ## 開發基準
 
